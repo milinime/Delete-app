@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in | The Ultimatum</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="auth-shell">
+        <a class="brand" href="/">SAVE<span>THE</span>FILE</a>
+        <section class="auth-card">
+            <p class="eyebrow">Identity checkpoint</p>
+            <div class="tabs"><button class="tab active" data-view="login">Log in</button><button class="tab" data-view="register">Create account</button></div>
+            <form id="login-form" class="auth-form"><h1>Welcome back.</h1><p class="muted">Your active files are waiting.</p><label>Username or email<input name="login" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="button" type="submit">Enter the console</button></form>
+            <form id="register-form" class="auth-form" hidden><h1>Make an identity.</h1><p class="muted">The code is delivered locally for now.</p><div class="form-step active" data-register-step="1"><label>Email address<input id="email" type="email" required></label><button id="send-code" class="button" type="button">Send verification code</button></div><div class="form-step" data-register-step="2"><label>Verification code<input id="code" inputmode="numeric" placeholder="00000" required></label><button id="verify-code" class="button" type="button">Verify email</button></div><div class="form-step" data-register-step="3"><label>Username<input id="username" pattern="[A-Za-z0-9_]{3,24}" required></label><label>Password<input id="password" type="password" minlength="8" required></label><label>Profile picture <span class="optional">optional</span><input id="pfp" type="file" accept="image/*"></label><button class="button" type="submit">Create my account</button></div></form>
+            <p id="auth-message" class="message"></p>
+        </section>
+    </main>
+    <script src="script.js"></script>
+</body>
+</html>
