@@ -12,16 +12,8 @@
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "cloudflare": "^7.1.0",
-    "cloudflared": "^0.7.3",
-    "cloudinary": "^2.11.0",
-    "docker": "^0.2.14",
     "express": "^5.2.1",
-    "localtunnel": "^1.8.3",
-    "mongodb": "^7.8.0",
     "multer": "^2.3.0",
-    "ngrok": "^5.0.0-beta.2",
-    "socket": "^1.1.66",
     "sqlite3": "^6.0.1"
   }
 }

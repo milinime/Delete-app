@@ -6,17 +6,14 @@ const express = require('express');
 const multer = require('multer');
 const sqlite3 = require('sqlite3').verbose();
 const bcrypt = require('bcryptjs');
-const ngrok = require('ngrok');
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const supportedLocales = ['en', 'fr', 'de'];
 const rootDir = __dirname;
 const privateDir = path.resolve(process.env.SAVE_THE_FILE_DATA_DIR || path.join(rootDir, '.save-the-file-data'));
 const logFile = path.resolve(process.env.SAVE_THE_FILE_LOG_FILE || path.join(rootDir, 'server.log.txt'));
 const feedbackDir = path.resolve(process.env.SAVE_THE_FILE_FEEDBACK_DIR || path.join(rootDir, 'feedback'));
-const cloudflareUrlFile = path.resolve(process.env.CLOUDFLARE_URL_FILE || path.join(rootDir, 'cloudflare.txt'));
-const zrokPublicUrl = String(process.env.ZROK_PUBLIC_URL || 'https://theultimatum2026.shares.zrok.io').replace(/\/$/, '');
-let publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+const publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
 const upload = multer({
     dest: privateDir,
     limits: { fileSize: 20 * 1024 * 1024 },
@@ -33,26 +30,6 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '20kb' }));
 app.get('/api/health', (req, res) => json(res, 200, { status: 'ok', time: Date.now() }));
-app.get('/api/portals', (req, res) => {
-    let cloudflareUrl = null;
-    try {
-        const candidate = fs.readFileSync(cloudflareUrlFile, 'utf8').trim();
-        if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\/?$/i.test(candidate)) cloudflareUrl = candidate.replace(/\/$/, '');
-    } catch {}
-    return json(res, 200, {
-        portals: [
-            { id: 'zrok', name: 'zrok', url: zrokPublicUrl, status: 'available' },
-            { id: 'cloudflare', name: 'Cloudflare', url: cloudflareUrl, status: cloudflareUrl ? 'available' : 'unavailable' },
-            { id: 'ngrok', name: 'ngrok', url: null, status: 'coming_soon' },
-        ],
-    });
-});
-app.post('/api/portal-handoff', requireUser(async (req, res) => {
-    const handoffToken = token();
-    const tokenHash = crypto.createHash('sha256').update(handoffToken).digest('hex');
-    await dbRun('INSERT INTO portal_handoffs (token_hash, user_id, expires_at) VALUES (?, ?, ?)', [tokenHash, req.user.id, Date.now() + 2 * 60 * 1000]);
-    return json(res, 201, { token: handoffToken });
-}));
 
 const speedPayload = crypto.randomBytes(64 * 1024);
 app.get('/api/speed/rx', (req, res) => {
@@ -91,13 +68,6 @@ const dbReady = new Promise((resolve, reject) => {
             token TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL,
             expires_at INTEGER NOT NULL,
-            FOREIGN KEY(user_id) REFERENCES users(id)
-        )`);
-        db.run(`CREATE TABLE IF NOT EXISTS portal_handoffs (
-            token_hash TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL,
-            expires_at INTEGER NOT NULL,
-            consumed_at INTEGER,
             FOREIGN KEY(user_id) REFERENCES users(id)
         )`);
         db.run(`CREATE TABLE IF NOT EXISTS tasks (
@@ -145,6 +115,7 @@ const dbReady = new Promise((resolve, reject) => {
             ultimatums_posed INTEGER NOT NULL DEFAULT 0,
             FOREIGN KEY(user_id) REFERENCES users(id)
         )`);
+        db.run('DROP TABLE IF EXISTS portal_handoffs');
         db.run(`DELETE FROM task_recipients WHERE EXISTS (SELECT 1 FROM tasks WHERE tasks.id = task_recipients.task_id AND tasks.host_user_id = task_recipients.user_id)`);
         db.all('PRAGMA table_info(tasks)', (error, columns = []) => {
             if (error) return reject(error);
@@ -686,32 +657,7 @@ function sendNotFound(res) {
     }
 }
 
-async function consumePortalHandoff(req, res) {
-    let requestUrl;
-    try { requestUrl = new URL(req.url, `http://${req.headers.host}`); } catch { return false; }
-    const handoff = requestUrl.searchParams.get('handoff');
-    if (!handoff || !/^[a-f0-9]{64}$/i.test(handoff)) return false;
-    try {
-        await dbReady;
-        const tokenHash = crypto.createHash('sha256').update(handoff).digest('hex');
-        const record = await dbGet('SELECT user_id FROM portal_handoffs WHERE token_hash = ? AND consumed_at IS NULL AND expires_at > ?', [tokenHash, Date.now()]);
-        if (!record) return false;
-        const sessionToken = token();
-        await dbRun('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [sessionToken, record.user_id, Date.now() + 7 * 24 * 60 * 60 * 1000]);
-        await dbRun('UPDATE portal_handoffs SET consumed_at = ? WHERE token_hash = ?', [Date.now(), tokenHash]);
-        setSession(res, sessionToken);
-        requestUrl.searchParams.delete('handoff');
-        res.writeHead(303, { Location: `${requestUrl.pathname}${requestUrl.search}` });
-        res.end();
-        return true;
-    } catch (error) {
-        console.error('Portal handoff error:', error.message);
-        return false;
-    }
-}
-
 const staticServer = http.createServer(async (req, res) => {
-    if (await consumePortalHandoff(req, res)) return;
     let requestPath;
 
     try {
@@ -729,7 +675,7 @@ const staticServer = http.createServer(async (req, res) => {
         sendNotFound(res);
         return;
     }
-    if (requestedPath === privateDir || requestedPath.startsWith(`${privateDir}${path.sep}`) || requestedPath === feedbackDir || requestedPath.startsWith(`${feedbackDir}${path.sep}`) || requestedPath === logFile || requestedPath === cloudflareUrlFile) {
+    if (requestedPath === privateDir || requestedPath.startsWith(`${privateDir}${path.sep}`) || requestedPath === feedbackDir || requestedPath.startsWith(`${feedbackDir}${path.sep}`) || requestedPath === logFile) {
         sendNotFound(res);
         return;
     }
@@ -794,37 +740,6 @@ process.on('unhandledRejection', (reason, promise) => {
     logEvent('UNHANDLED_REJECTION', { reason: reason instanceof Error ? reason.message : String(reason) });
 });
 
-let ngrokUrl = null;
-
-async function announcePublicUrl() {
-    if (process.env.DISABLE_PUBLIC_TUNNEL === '1' || process.env.DISABLE_TUNNEL === '1') return;
-    const authtoken = process.env.NGROK_AUTHTOKEN;
-    try {
-        const connectOptions = { addr: PORT, proto: 'http' };
-        if (authtoken) connectOptions.authtoken = authtoken;
-        ngrokUrl = await ngrok.connect(connectOptions);
-        if (!publicBaseUrl) publicBaseUrl = ngrokUrl;
-        console.log(`Public URL (ngrok): ${ngrokUrl}`);
-        logEvent('TUNNEL_CONNECTED', { provider: 'ngrok', url: ngrokUrl });
-    } catch (error) {
-        publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
-        console.warn(`ngrok tunnel unavailable: ${error.message}`);
-        console.log(`The server is still available locally at http://localhost:${PORT}`);
-        logEvent('TUNNEL_FAILED', { provider: 'ngrok', message: error.message });
-    }
-}
-
-async function shutdown() {
-    try {
-        if (ngrokUrl) await ngrok.kill();
-    } catch {}
-    process.exit(0);
-}
-
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
-
 server.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-    announcePublicUrl();
+    console.log(`Server running on port ${PORT}`);
 });

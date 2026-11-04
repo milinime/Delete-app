@@ -197,43 +197,14 @@ function createSettings() {
     modal.id = 'settings-modal';
     modal.className = 'task-modal';
     modal.hidden = true;
-    modal.innerHTML = `<div class="task-modal-card settings-card" role="dialog" aria-modal="true"><button id="close-settings" class="modal-close" type="button" aria-label="Close">×</button><p class="eyebrow">${t('Settings')}</p><h2>${t('Portals and feedback')}</h2><section><p class="settings-label">${t('Choose a portal')}</p><div id="portal-list" class="portal-list"></div></section><section class="feedback-section"><p class="settings-label">${t('Send feedback')}</p><form id="feedback-form"><label>${t('Name')}<input id="feedback-name" maxlength="120" required></label><label>${t('Email')}<input id="feedback-email" type="email" readonly></label><label>${t('Your feedback')}<textarea id="feedback-text" maxlength="5000" required></textarea></label><button class="button" type="submit">${t('Save feedback')}</button><p id="feedback-status" class="hint" role="status"></p></form></section></div>`;
+    modal.innerHTML = `<div class="task-modal-card settings-card" role="dialog" aria-modal="true"><button id="close-settings" class="modal-close" type="button" aria-label="Close">×</button><p class="eyebrow">${t('Settings')}</p><h2>${t('Feedback')}</h2><section class="feedback-section"><p class="settings-label">${t('Send feedback')}</p><form id="feedback-form"><label>${t('Name')}<input id="feedback-name" maxlength="120" required></label><label>${t('Email')}<input id="feedback-email" type="email" readonly></label><label>${t('Your feedback')}<textarea id="feedback-text" maxlength="5000" required></textarea></label><button class="button" type="submit">${t('Save feedback')}</button><p id="feedback-status" class="hint" role="status"></p></form></section></div>`;
     document.body.appendChild(modal);
     const close = () => { modal.hidden = true; };
-    settingsButton.addEventListener('click', async () => {
+    settingsButton.addEventListener('click', () => {
         document.getElementById('profile-menu').hidden = true;
         modal.hidden = false;
         document.getElementById('feedback-name').value = dashboardData?.user?.username || '';
         document.getElementById('feedback-email').value = dashboardData?.user?.email || '';
-        const response = await fetch('/api/portals');
-        const { portals } = await response.json();
-        const portalList = document.getElementById('portal-list');
-        portalList.replaceChildren(...portals.map((portal) => {
-            const card = document.createElement('article');
-            card.className = `portal-card ${portal.status}`;
-            const icon = document.createElement('img');
-            icon.src = `/homepage/${portal.id}.svg`;
-            icon.alt = portal.name;
-            const copy = document.createElement('div');
-            copy.innerHTML = `<strong>${portal.name}</strong><span>${t(portal.status === 'coming_soon' ? 'Coming soon' : portal.status === 'available' ? 'Available' : 'Unavailable, contact the administrator')}</span>`;
-            card.append(icon, copy);
-            if (portal.url) {
-                card.classList.add('clickable');
-                card.addEventListener('click', async () => {
-                    card.classList.add('loading');
-                    const handoffResponse = await fetch('/api/portal-handoff', { method: 'POST' });
-                    if (!handoffResponse.ok) {
-                        card.classList.remove('loading');
-                        return;
-                    }
-                    const { token: handoff } = await handoffResponse.json();
-                    const destination = new URL(portal.url);
-                    destination.searchParams.set('handoff', handoff);
-                    window.location.href = destination.toString();
-                });
-            }
-            return card;
-        }));
     });
     document.getElementById('close-settings').addEventListener('click', close);
     modal.addEventListener('click', (event) => { if (event.target === modal) close(); });

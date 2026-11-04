@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: delete-app
+    runtime: node
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SAVE_THE_FILE_DATA_DIR
+        value: /var/data/save-the-file
+      - key: SAVE_THE_FILE_LOG_FILE
+        value: /var/data/logs/server.log.txt
+      - key: SAVE_THE_FILE_FEEDBACK_DIR
+        value: /var/data/feedback
+    disk:
+      name: delete-app-data
+      mountPath: /var/data
+      sizeGB: 1

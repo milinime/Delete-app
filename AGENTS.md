@@ -2,7 +2,7 @@
 
 ## Project Shape
 - This repo is a local Node server plus first-party static browser apps and vendored game examples.
-- [server.js](server.js) listens on port `3000`, redirects `/` to `/homepage/`, dispatches `/api/*` through Express, and serves all other files through its custom safe static resolver.
+- [server.js](server.js) listens on Render's `PORT` (or `3000` locally), redirects `/` to `/homepage/`, dispatches `/api/*` through Express, and serves all other files through its custom safe static resolver.
 - Directory URLs serve the first alphabetically sorted `.html` file in that directory. HTML responses receive the shared [connection.js](connection.js) and [connection.css](connection.css) monitor automatically.
 - First-party app entry points are [homepage](homepage), [auth](auth), [profile](profile), [filedestroyer](filedestroyer), [savethefile/host](savethefile/host), and [savethefile/user](savethefile/user). Keep each app's HTML, CSS, and JS local to its directory.
 - [savethefile/games](savethefile/games) contains vendored/static example projects; change them only when a task clearly targets one of those subprojects and follow its local README.

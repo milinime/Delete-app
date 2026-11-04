@@ -1,18 +1,7 @@
 # Node modules
 node_modules/
 
-# Shell scripts
-*.sh
-
-# Docker files
-Dockerfile
-docker-compose.yml
-.dockerignore
-
 # Logs and runtime data
 server.log.txt
 .save-the-file-data/
-
-# Cloudflare config
-cloudflare.txt
 
