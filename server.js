@@ -8,6 +8,7 @@ const multer = require('multer');
 const { MongoClient } = require('mongodb');
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
+const { isCleanText } = require('./moderation');
 
 const PORT = Number(process.env.PORT) || 3000;
 const supportedLocales = ['en', 'fr', 'de'];
@@ -430,6 +431,7 @@ app.post('/api/auth/register', async (req, res) => {
         const code = String(req.body.code || '').trim();
         const verification = await mongoDb.collection('verification_codes').findOne({ email, code, expires_at: { $gt: Date.now() } });
         if (!verification || !/^\w{3,24}$/.test(username) || password.length < 8) return json(res, 400, { error: 'Verify your email, then choose a username and an 8+ character password.' });
+        if (!(await isCleanText(username))) return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
         const existing = await mongoDb.collection('users').findOne({ $or: [{ email }, { username }] });
         if (existing) return json(res, 409, { error: 'That email or username is already in use.' });
 
@@ -533,11 +535,13 @@ app.get('/api/profile', requireUser(async (req, res) => json(res, 200, { user: u
 
 app.post('/api/feedback', requireUser(async (req, res) => {
     const feedback = String(req.body.feedback || '').trim();
+    const name = String(req.body.name || '').trim().slice(0, 120);
     if (!feedback || feedback.length > 5000) return json(res, 400, { error: 'Feedback must be between 1 and 5000 characters.' });
+    if (!(await isCleanText(feedback)) || (name && !(await isCleanText(name)))) return json(res, 400, { error: 'Feedback contains prohibited language.' });
     const date = new Date().toISOString();
     const record = {
         username: req.user.username,
-        name: String(req.body.name || '').trim().slice(0, 120),
+        name,
         date,
         email: req.user.email,
         feedback,
@@ -567,6 +571,13 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
     if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (conditionMode === 'game' && !validGame)) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });
+    }
+    const cleanTitle = await isCleanText(title);
+    const cleanCondition = conditionMode === 'custom' ? await isCleanText(customCondition) : true;
+    const cleanFilename = await isCleanText(req.file.originalname);
+    if (!cleanTitle || !cleanCondition || !cleanFilename) {
+        fs.rmSync(req.file.path, { force: true });
+        return json(res, 400, { error: 'The title, condition, or file name contains prohibited language.' });
     }
     const hostToken = token();
     const userToken = token();
