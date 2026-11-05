@@ -34,11 +34,3 @@ Render supplies `PORT` automatically at runtime and exposes `/api/health` for he
 
 3. Open `http://localhost:3000`.
 
-2. Install dependencies and start:
-   ```sh
-   npm install
-   npm start
-   ```
-
-3. Open `http://localhost:3000`.
-
