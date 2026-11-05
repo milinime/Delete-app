@@ -1,0 +1,12 @@
+# Node modules
+node_modules/
+
+# Logs and runtime data
+server.log.txt
+.save-the-file-data/
+
+# Credentials and secrets
+*.env
+atlas-credentials.env
+feedback/
+

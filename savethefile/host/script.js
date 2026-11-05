@@ -1,0 +1,247 @@
+const form = document.getElementById('task-form');
+const steps = [...document.querySelectorAll('.step')];
+const fileInput = document.getElementById('file');
+const fileLabel = document.getElementById('file-label');
+const conditionInput = document.getElementById('condition');
+const deployed = document.getElementById('deployed');
+const error = document.getElementById('error');
+let currentStep = 0;
+let task = null;
+let pollTimer;
+
+function showStep(index) {
+    currentStep = index;
+    steps.forEach((step, stepIndex) => step.classList.toggle('active', stepIndex === index));
+    if (index === 3) {
+        const mode = document.querySelector('input[name="conditionMode"]:checked').value;
+        const condition = mode === 'game' ? t('Guess the Code: crack the three-digit lock.') : conditionInput.value.trim();
+        const reviewEl = document.getElementById('review');
+        reviewEl.replaceChildren();
+        const items = [
+            [t('Title'), document.getElementById('title').value],
+            [t('File'), fileInput.files[0]?.name || t('None')],
+            [t('Condition'), condition],
+            [t('Countdown'), formatDuration(getDuration())],
+        ];
+        items.forEach(([label, val]) => {
+            const div = document.createElement('div');
+            const span = document.createElement('span');
+            span.textContent = label;
+            const b = document.createElement('b');
+            b.textContent = val;
+            div.appendChild(span);
+            div.appendChild(b);
+            reviewEl.appendChild(div);
+        });
+    }
+}
+
+function getDuration() {
+    return Number(document.getElementById('hours').value || 0) * 3600 + Number(document.getElementById('minutes').value || 0) * 60;
+}
+
+function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const hours = String(Math.floor(total / 3600)).padStart(2, '0');
+    const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+    const remaining = String(total % 60).padStart(2, '0');
+    return `${hours}:${minutes}:${remaining}`;
+}
+
+function renderTask(nextTask) {
+    task = nextTask;
+    document.getElementById('countdown').textContent = formatDuration(task.remainingMs / 1000);
+    document.getElementById('live-condition').textContent = task.condition;
+    document.getElementById('user-link').value = localizedPath(task.userUrl.replace(location.origin, ''));
+    document.getElementById('solution-card').hidden = !task.gameSolution;
+    document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
+    if (task.status === 'defused') {
+        document.getElementById('host-status').textContent = t('The ultimatum was defused by the recipient.');
+    } else if (task.status === 'expired') {
+        document.getElementById('host-status').textContent = t('The deadline passed. The encrypted file has been erased.');
+    }
+    document.getElementById('abort').hidden = task.status !== 'active';
+    document.getElementById('defuse').hidden = task.status !== 'active';
+}
+
+const titleInput = document.getElementById('title');
+const step1Continue = document.getElementById('step1-continue');
+const titleWarning = document.getElementById('title-warning');
+
+function validateStep1() {
+    const titleVal = titleInput.value.trim();
+    const hasTitle = titleVal.length > 0;
+    const file = fileInput.files[0];
+    const hasFile = !!file;
+
+    if (!hasTitle) {
+        step1Continue.disabled = true;
+        step1Continue.style.opacity = '0.45';
+        step1Continue.style.cursor = 'not-allowed';
+        if (titleWarning) {
+            titleWarning.hidden = false;
+            titleWarning.textContent = t('You must set a name to continue');
+        }
+    } else {
+        if (titleWarning) titleWarning.hidden = true;
+        if (!hasFile) {
+            step1Continue.disabled = true;
+            step1Continue.style.opacity = '0.45';
+            step1Continue.style.cursor = 'not-allowed';
+        } else {
+            step1Continue.disabled = false;
+            step1Continue.style.opacity = '1';
+            step1Continue.style.cursor = 'pointer';
+        }
+    }
+}
+
+titleInput.addEventListener('input', validateStep1);
+
+fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if (file && file.size > 20 * 1024 * 1024) {
+        alert(t('File exceeds the maximum allowed size of 20 MB.'));
+        fileInput.value = '';
+        fileLabel.textContent = 'Drop a file here or browse';
+        validateStep1();
+        return;
+    }
+    fileLabel.textContent = file?.name || 'Drop a file here or browse';
+    validateStep1();
+});
+
+document.querySelectorAll('input[name="conditionMode"]').forEach((input) => input.addEventListener('change', () => {
+    conditionInput.disabled = input.value !== 'custom' || !input.checked;
+    document.getElementById('game-code-fields').hidden = input.value !== 'game' || !input.checked;
+    document.querySelectorAll('.game-code-fields input').forEach((digitInput) => { digitInput.required = input.value === 'game' && input.checked; });
+    document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
+}));
+
+document.querySelectorAll('.next').forEach((button) => button.addEventListener('click', () => {
+    if (currentStep === 0 && (!titleInput.value.trim() || !fileInput.files[0])) return;
+    if (currentStep === 1 && document.querySelector('input[name="conditionMode"]:checked').value === 'custom' && !conditionInput.value.trim()) return;
+    if (currentStep === 2 && getDuration() < 60) return;
+    showStep(currentStep + 1);
+}));
+
+document.querySelectorAll('.back').forEach((button) => button.addEventListener('click', () => showStep(currentStep - 1)));
+
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    const file = fileInput.files[0];
+    if (file && file.size > 20 * 1024 * 1024) {
+        error.textContent = t('File exceeds the maximum allowed size of 20 MB.');
+        return;
+    }
+    const data = new FormData(form);
+    data.set('durationSeconds', getDuration());
+
+    const progressContainer = document.getElementById('upload-progress-container');
+    const progressStatus = document.getElementById('upload-progress-status');
+    const progressBytes = document.getElementById('upload-progress-bytes');
+    const progressBar = document.getElementById('upload-progress-bar');
+    const deployBtn = document.getElementById('deploy-btn');
+
+    if (progressContainer) progressContainer.hidden = false;
+    if (deployBtn) {
+        deployBtn.disabled = true;
+        deployBtn.style.opacity = '0.5';
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/host/tasks');
+
+    xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && progressBar) {
+            const percent = Math.min(100, Math.round((e.loaded / e.total) * 100));
+            const loadedMb = (e.loaded / (1024 * 1024)).toFixed(1);
+            const totalMb = (e.total / (1024 * 1024)).toFixed(1);
+            progressBar.style.width = `${percent}%`;
+            if (progressStatus) progressStatus.textContent = `${t('Uploading:')} ${percent}%`;
+            if (progressBytes) progressBytes.textContent = `${loadedMb} / ${totalMb} MB`;
+            if (percent === 100 && progressStatus) {
+                progressStatus.textContent = t('Uploaded: 100% (Securing file...)');
+            }
+        }
+    };
+
+    xhr.onload = () => {
+        if (deployBtn) {
+            deployBtn.disabled = false;
+            deployBtn.style.opacity = '1';
+        }
+        let result;
+        try { result = JSON.parse(xhr.responseText); } catch { result = {}; }
+        if (xhr.status >= 200 && xhr.status < 300) {
+            form.hidden = true;
+            document.querySelector('.intro').hidden = true;
+            deployed.hidden = false;
+            renderTask(result);
+            pollTimer = setInterval(async () => {
+                try {
+                    const update = await fetch(`/api/host/tasks/${task.hostToken}`);
+                    if (update.ok) {
+                        const next = await update.json();
+                        renderTask(next);
+                        if (next.status !== 'active') clearInterval(pollTimer);
+                    } else if (update.status === 404) {
+                        clearInterval(pollTimer);
+                        document.getElementById('host-status').textContent = t('This task is no longer available.');
+                    }
+                } catch (pollErr) {
+                    // Keep polling through transient network error
+                }
+            }, 1000);
+        } else {
+            if (progressContainer) progressContainer.hidden = true;
+            error.textContent = result.error || t('Could not deploy the file.');
+        }
+    };
+
+    xhr.onerror = () => {
+        if (deployBtn) {
+            deployBtn.disabled = false;
+            deployBtn.style.opacity = '1';
+        }
+        if (progressContainer) progressContainer.hidden = true;
+        error.textContent = t('Network error while uploading.');
+    };
+
+    xhr.send(data);
+});
+
+fetch('/api/profile').then((r) => {
+    if (!r.ok) {
+        const intro = document.querySelector('.intro');
+        if (intro) {
+            const warning = document.createElement('div');
+            warning.className = 'auth-banner-warning';
+            warning.style.cssText = 'background:#2d1b17;border:1px solid #ff6b57;padding:14px;margin-top:16px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;';
+            warning.innerHTML = `<span style="color:#ffb0a2;font-size:13px;font-family:'DM Mono',monospace;">${t('You are not connected to an account. Please log in to deploy an ultimatum.')}</span><a href="${localizedPath('/auth/')}" class="button" style="padding:8px 14px;font-size:12px;">${t('Log in')}</a>`;
+            intro.appendChild(warning);
+        }
+        document.querySelectorAll('button:not(.back):not([href]), input, textarea').forEach((el) => {
+            el.disabled = true;
+            el.style.opacity = '0.5';
+            el.style.cursor = 'not-allowed';
+        });
+    }
+});
+document.getElementById('copy-link').addEventListener('click', async () => {
+    await navigator.clipboard.writeText(document.getElementById('user-link').value);
+    document.getElementById('copy-link').textContent = t('Link copied');
+});
+document.getElementById('abort').addEventListener('click', async () => {
+    if (!task || !confirm(t('Abort this ultimatum? The file will be removed and 15 points will be deducted.'))) return;
+    const response = await fetch(`/api/host/tasks/${task.hostToken}/abort`, { method: 'POST' });
+    const result = await response.json();
+    if (response.ok) renderTask(result);
+    else alert(result.error || t('The ultimatum could not be aborted.'));
+});
+document.getElementById('defuse').addEventListener('click', async () => {
+    const response = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
+    const result = await response.json();
+    alert(result.error || t("You can't defuse your own file"));
+});

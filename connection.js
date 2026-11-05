@@ -1,0 +1,72 @@
+(() => {
+    const speedCheckIntervalMs = 600;
+    const translate = (value) => typeof window.t === 'function' ? window.t(value) : value;
+    const banner = document.createElement('div');
+    banner.className = 'connection-banner';
+    banner.innerHTML = `<span class="connection-icon">×</span><span class="connection-message">${translate('Connection to server lost. Try reloading the page.')}</span>`;
+    document.body.appendChild(banner);
+    const ping = document.createElement('div');
+    ping.className = 'connection-ping unknown';
+    ping.textContent = `${translate('Speed of receiving')}: ... / ${translate('Speed of transmission')}: ...`;
+    ping.setAttribute('aria-label', translate('Network speed'));
+    document.body.appendChild(ping);
+    let online = true;
+    let recoveryTimer;
+    let checking = false;
+
+    function formatSpeed(bps) {
+        if (!bps || !isFinite(bps) || bps <= 0) return '0 Kb/s';
+        if (bps >= 1e9) return `${(bps / 1e9).toFixed(1)} Gb/s`;
+        if (bps >= 1e6) return `${(bps / 1e6).toFixed(1)} Mb/s`;
+        return `${Math.max(1, Math.round(bps / 1e3))} Kb/s`;
+    }
+
+    async function checkConnection() {
+        if (checking) return;
+        checking = true;
+        try {
+            const rxStart = performance.now();
+            const rxRes = await fetch('/api/speed/rx', { cache: 'no-store' });
+            if (!rxRes.ok) throw new Error('offline');
+            const rxBuf = await rxRes.arrayBuffer();
+            const rxDuration = Math.max(0.001, (performance.now() - rxStart) / 1000);
+            const rxBps = (rxBuf.byteLength * 8) / rxDuration;
+
+            const txPayload = new Uint8Array(32 * 1024);
+            const txStart = performance.now();
+            const txRes = await fetch('/api/speed/tx', { method: 'POST', body: txPayload, cache: 'no-store' });
+            if (!txRes.ok) throw new Error('offline');
+            const txDuration = Math.max(0.001, (performance.now() - txStart) / 1000);
+            const txBps = (txPayload.byteLength * 8) / txDuration;
+
+            const rxText = formatSpeed(rxBps);
+            const txText = formatSpeed(txBps);
+            ping.className = 'connection-ping good';
+            ping.textContent = `${translate('Speed of receiving')}: ${rxText} / ${translate('Speed of transmission')}: ${txText}`;
+            ping.setAttribute('aria-label', `${translate('Speed of receiving')} ${rxText}, ${translate('Speed of transmission')} ${txText}`);
+
+            if (!online) {
+                banner.classList.remove('offline');
+                banner.classList.add('recovered');
+                banner.querySelector('.connection-icon').textContent = '✓';
+                banner.querySelector('.connection-message').textContent = translate('Back online');
+                clearTimeout(recoveryTimer);
+                recoveryTimer = setTimeout(() => banner.classList.remove('recovered'), 3000);
+            }
+            online = true;
+        } catch {
+            online = false;
+            ping.className = 'connection-ping unknown';
+            ping.textContent = `${translate('Speed of receiving')}: 0 Kb/s / ${translate('Speed of transmission')}: 0 Kb/s`;
+            ping.setAttribute('aria-label', translate('Connection offline'));
+            banner.classList.remove('recovered');
+            banner.classList.add('offline');
+            banner.querySelector('.connection-icon').textContent = '×';
+            banner.querySelector('.connection-message').textContent = translate('Connection to server lost. Try reloading the page.');
+        } finally {
+            checking = false;
+        }
+    }
+    checkConnection();
+    setInterval(checkConnection, speedCheckIntervalMs);
+})();

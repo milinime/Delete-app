@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save the File | Recipient</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="shell recipient-shell">
+        <nav class="topbar"><a class="brand" href="/">SAVE<span>THE</span>FILE</a><span class="status-dot">Live assignment</span></nav>
+        <section id="loading" class="panel centered"><div class="spinner"></div><p>Opening secure task...</p></section>
+        <section id="task-panel" class="panel" hidden><p class="eyebrow">A file has been entrusted to you</p><div class="file-hero"><div class="file-icon">⌁</div><div class="detonator"><i></i><b></b><em></em></div></div><h1>A file has been entrusted to you.</h1><p class="lede">You have received the file, but you have to complete the host's task before the time runs out. Otherwise, the file will be permanently lost.</p><h2 class="worth-it">But are you worth it?</h2><div class="condition-box"><span>Your condition</span><strong id="condition"></strong></div><div class="countdown-wrap"><span>Time remaining</span><strong id="countdown">--:--:--</strong></div><button id="open-game" class="button launch" type="button" hidden>Open the game</button><div id="game-frame-wrap" class="game-frame-wrap" hidden><div class="game-frame-bar"><span>Countdown is server-controlled</span><strong id="game-countdown">--:--:--</strong></div><iframe id="game-frame" title="Guess the Code game"></iframe></div><div id="result" class="result" hidden><h2 id="result-title">Task accomplished.</h2><p id="result-copy"></p><div class="result-stats"><span>File <b id="result-file"></b></span><span>Defused by <b id="result-user"></b></span><span>Time remaining <b id="result-time"></b></span><span>Score <b id="result-score"></b></span></div><a id="download-file" class="button launch" href="#" hidden>Download the file</a></div></section>
+        <section id="expired" class="panel centered" hidden><div class="expired-mark">×</div><h1 id="closed-title">The file is gone.</h1><p id="closed-copy" class="lede">The deadline passed before the task was defused. The encrypted payload has been permanently erased.</p><div class="result-stats"><span>File <b id="expired-file"></b></span><span>Outcome <b id="closed-outcome">Too late</b></span><span>Score awarded <b id="expired-score"></b></span></div></section>
+        <p id="error" class="error centered"></p>
+    </main>
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,220 @@
+const dashboard = document.getElementById('dashboard');
+const authWall = document.getElementById('auth-wall');
+const taskList = document.getElementById('task-list');
+const emptyState = document.getElementById('empty-state');
+let dashboardData;
+let currentView = 'awaiting';
+function formatTime(milliseconds) { const total = Math.max(0, Math.floor(milliseconds / 1000)); return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`; }
+function currentTasks() { return dashboardData?.[currentView] || []; }
+function updateCounts() { document.getElementById('awaiting-count').textContent = dashboardData.awaiting.length; document.getElementById('hosted-count').textContent = dashboardData.hosted.length; }
+function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}`).join('|'); }
+function createTaskCard(task) {
+    const article = document.createElement('article');
+    article.className = 'task-card';
+    article.dataset.taskId = String(task.id);
+    const icon = document.createElement('div');
+    icon.className = 'task-icon';
+    icon.textContent = currentView === 'awaiting' ? '↓' : '↑';
+    article.appendChild(icon);
+    const copy = document.createElement('div');
+    copy.className = 'task-copy';
+    const p = document.createElement('p');
+    p.textContent = task.title;
+    copy.appendChild(p);
+    const strong = document.createElement('strong');
+    strong.textContent = task.filename;
+    copy.appendChild(strong);
+    const small = document.createElement('small');
+    small.textContent = task.condition || t('Condition hidden');
+    copy.appendChild(small);
+    article.appendChild(copy);
+    const time = document.createElement('div');
+    time.className = 'task-time';
+    const statusSpan = document.createElement('span');
+    statusSpan.textContent = task.status;
+    time.appendChild(statusSpan);
+    const clockB = document.createElement('b');
+    if (task.status === 'active') {
+        clockB.dataset.expiresAt = String(task.expiresAt);
+        clockB.textContent = formatTime(task.remainingMs);
+    } else if (task.status === 'defused') {
+        clockB.textContent = formatTime(task.resolvedRemainingMs ?? task.remainingMs ?? 0);
+    } else {
+        clockB.textContent = '00:00:00';
+    }
+    time.appendChild(clockB);
+    article.appendChild(time);
+    if (currentView === 'hosted' && task.status === 'active') {
+        const abortBtn = document.createElement('button');
+        abortBtn.className = 'abort-task';
+        abortBtn.dataset.token = task.hostToken;
+        abortBtn.textContent = t('Abort');
+        article.appendChild(abortBtn);
+    }
+    if (['expired', 'defused', 'aborted'].includes(task.status)) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'delete-task';
+        deleteBtn.dataset.taskId = String(task.id);
+        deleteBtn.textContent = t('Delete');
+        article.appendChild(deleteBtn);
+    }
+    return article;
+}
+function render() { const tasks = currentTasks(); updateCounts(); document.getElementById('view-label').textContent = t(currentView === 'awaiting' ? 'awaiting files' : 'ultimatums'); document.getElementById('page-title').textContent = t(currentView === 'awaiting' ? 'Keep an eye on the clock.' : 'Everything you set in motion.'); taskList.replaceChildren(...tasks.map(createTaskCard)); emptyState.hidden = tasks.length > 0; taskList.hidden = tasks.length === 0; }
+function tickClocks() { taskList.querySelectorAll('[data-expires-at]').forEach((clock) => { clock.textContent = formatTime(Number(clock.dataset.expiresAt) - Date.now()); }); }
+function openTaskDetails(task) {
+    document.getElementById('modal-title').textContent = task.title;
+    document.getElementById('modal-file').textContent = task.filename;
+    document.getElementById('modal-status').textContent = task.status;
+    document.getElementById('modal-condition').textContent = task.condition;
+    document.getElementById('modal-solution-row').hidden = !task.gameSolution;
+    document.getElementById('modal-solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
+    document.getElementById('modal-link').value = localizedPath(task.userUrl.replace(location.origin, ''));
+    document.getElementById('open-task-link').href = localizedPath(task.userUrl.replace(location.origin, ''));
+    const defuseBtn = document.getElementById('modal-defuse-btn');
+    const abortBtn = document.getElementById('modal-abort-btn');
+    if (defuseBtn) {
+        const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;
+        defuseBtn.hidden = !isHostedDefused;
+        defuseBtn.textContent = 'Remove the file from the server';
+        defuseBtn.onclick = async () => {
+            if (!confirm('Warning: this permanently removes the defused file from the server and sets its availability timer to 00:00:00. Continue?')) return;
+            defuseBtn.disabled = true;
+            const response = await fetch(`/api/tasks/${task.id}/remove-file`, { method: 'POST' });
+            if (!response.ok) {
+                defuseBtn.disabled = false;
+                const result = await response.json().catch(() => ({}));
+                alert(result.error || 'The file could not be removed from the server.');
+                return;
+            }
+            closeTaskDetails();
+            await loadDashboard();
+        };
+    }
+    if (abortBtn) {
+        abortBtn.hidden = !(currentView === 'hosted' && task.status === 'active');
+        abortBtn.onclick = async () => {
+            if (!confirm('Abort this ultimatum? The file will be removed and you will lose 15 points.')) return;
+            abortBtn.disabled = true;
+            const res = await fetch(`/api/host/tasks/${task.hostToken}/abort`, { method: 'POST' });
+            if (!res.ok) {
+                abortBtn.disabled = false;
+                const errData = await res.json().catch(() => ({}));
+                alert(errData.error || 'The ultimatum could not be aborted.');
+                return;
+            }
+            closeTaskDetails();
+            await loadDashboard();
+        };
+    }
+    document.getElementById('task-modal').hidden = false;
+}
+function closeTaskDetails() { document.getElementById('task-modal').hidden = true; }
+async function loadDashboard() {
+    const response = await fetch('/api/dashboard', { cache: 'no-store' });
+    if (!response.ok) {
+        authWall.hidden = false;
+        const launchBtn = document.querySelector('.top-actions .button.launch');
+        if (launchBtn) {
+            launchBtn.style.opacity = '0.35';
+            launchBtn.style.pointerEvents = 'none';
+            launchBtn.style.cursor = 'not-allowed';
+            launchBtn.setAttribute('title', 'Log in to deploy a file');
+        }
+        document.querySelectorAll('.rail .nav-item:not(.tool-link)').forEach((btn) => {
+            btn.style.opacity = '0.45';
+            btn.style.cursor = 'not-allowed';
+        });
+        const profileBtn = document.getElementById('profile');
+        if (profileBtn) {
+            document.getElementById('username').textContent = 'Not logged in';
+            profileBtn.onclick = (e) => {
+                e.stopPropagation();
+                location.href = localizedPath('/auth/');
+            };
+        }
+        return;
+    }
+    const launchBtn = document.querySelector('.top-actions .button.launch');
+    if (launchBtn) {
+        launchBtn.style.opacity = '1';
+        launchBtn.style.pointerEvents = 'auto';
+        launchBtn.style.cursor = 'pointer';
+        launchBtn.removeAttribute('title');
+    }
+    document.querySelectorAll('.rail .nav-item:not(.tool-link)').forEach((btn) => {
+        btn.style.opacity = '1';
+        btn.style.cursor = 'pointer';
+    });
+    const nextData = await response.json();
+    const shouldRender = !dashboardData || taskSignature(dashboardData[currentView] || []) !== taskSignature(nextData[currentView] || []);
+    dashboardData = nextData;
+    dashboard.hidden = false;
+    document.getElementById('username').textContent = dashboardData.user.username;
+    document.getElementById('score').textContent = dashboardData.stats.score;
+    document.getElementById('dst-count').textContent = dashboardData.stats.dstRemaining;
+    document.getElementById('deploy-count').textContent = dashboardData.stats.deployRemaining;
+    document.getElementById('defusal-count').textContent = dashboardData.stats.defusalCleared;
+    document.getElementById('failed-count').textContent = dashboardData.stats.defusalFailed;
+    if (dashboardData.user.pfpData) document.getElementById('avatar').style.backgroundImage = `url(${dashboardData.user.pfpData})`;
+    if (shouldRender) render();
+    else {
+        updateCounts();
+        currentTasks().forEach((task) => {
+            const card = taskList.querySelector(`[data-task-id="${task.id}"]`);
+            if (card) {
+                const clock = card.querySelector('.task-time b');
+                const statusSpan = card.querySelector('.task-time span');
+                if (statusSpan) statusSpan.textContent = task.status;
+                if (clock) {
+                    if (task.status === 'active') {
+                        clock.dataset.expiresAt = task.expiresAt;
+                    } else {
+                        delete clock.dataset.expiresAt;
+                        clock.textContent = task.status === 'defused' ? formatTime(task.resolvedRemainingMs ?? task.remainingMs ?? 0) : '00:00:00';
+                    }
+                }
+            }
+        });
+    }
+}
+document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => { currentView = item.dataset.view; document.querySelectorAll('.nav-item').forEach((nav) => nav.classList.toggle('active', nav === item)); render(); }));
+document.getElementById('profile').addEventListener('click', () => { document.getElementById('profile-menu').hidden = !document.getElementById('profile-menu').hidden; });
+document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of The Ultimatum?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
+taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved ultimatum from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this ultimatum? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The ultimatum could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
+document.getElementById('close-task-modal').addEventListener('click', closeTaskDetails);
+document.getElementById('task-modal').addEventListener('click', (event) => { if (event.target.id === 'task-modal') closeTaskDetails(); });
+document.getElementById('copy-task-link').addEventListener('click', async () => { await navigator.clipboard.writeText(document.getElementById('modal-link').value); document.getElementById('copy-task-link').textContent = 'Copied'; });
+
+function createSettings() {
+    const profileMenu = document.getElementById('profile-menu');
+    const settingsButton = document.createElement('button');
+    settingsButton.id = 'open-settings';
+    settingsButton.type = 'button';
+    settingsButton.textContent = t('Settings');
+    profileMenu.insertBefore(settingsButton, document.getElementById('logout'));
+    const modal = document.createElement('div');
+    modal.id = 'settings-modal';
+    modal.className = 'task-modal';
+    modal.hidden = true;
+    modal.innerHTML = `<div class="task-modal-card settings-card" role="dialog" aria-modal="true"><button id="close-settings" class="modal-close" type="button" aria-label="Close">×</button><p class="eyebrow">${t('Settings')}</p><h2>${t('Feedback')}</h2><section class="feedback-section"><p class="settings-label">${t('Send feedback')}</p><form id="feedback-form"><label>${t('Name')}<input id="feedback-name" maxlength="120" required></label><label>${t('Email')}<input id="feedback-email" type="email" readonly></label><label>${t('Your feedback')}<textarea id="feedback-text" maxlength="5000" required></textarea></label><button class="button" type="submit">${t('Save feedback')}</button><p id="feedback-status" class="hint" role="status"></p></form></section></div>`;
+    document.body.appendChild(modal);
+    const close = () => { modal.hidden = true; };
+    settingsButton.addEventListener('click', () => {
+        document.getElementById('profile-menu').hidden = true;
+        modal.hidden = false;
+        document.getElementById('feedback-name').value = dashboardData?.user?.username || '';
+        document.getElementById('feedback-email').value = dashboardData?.user?.email || '';
+    });
+    document.getElementById('close-settings').addEventListener('click', close);
+    modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
+    document.getElementById('feedback-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const status = document.getElementById('feedback-status');
+        const response = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: document.getElementById('feedback-name').value, feedback: document.getElementById('feedback-text').value }) });
+        status.textContent = response.ok ? t('Thanks for your feedback we will consider it !') : ((await response.json().catch(() => ({}))).error || t('Feedback could not be saved'));
+        if (response.ok) document.getElementById('feedback-text').value = '';
+    });
+}
+createSettings();
+loadDashboard(); setInterval(tickClocks, 250); setInterval(loadDashboard, 5000);

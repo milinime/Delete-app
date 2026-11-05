@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Destroyer | The Ultimatum</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar"><a class="brand" href="/">THE<span>ULTIMATUM</span></a><a class="back" href="/">Back to console</a></header>
+    <main class="destroyer-shell"><p class="eyebrow">Local instrument / irreversible</p><h1>File destroyer.</h1><p class="lede">Load a file into the visual scratchpad, then zero its bytes on disk when you are certain.</p><div id="controls">
+        <button id="select-btn">1. Select Target File</button>
+        <button id="wipe-btn" disabled style="background-color: #555;">2. Zero-Out File on Disk</button>
+        <span id="status">No file selected</span>
+    </div>
+    <div id="canvas-container">
+        <canvas id="canvas" width="600" height="400"></canvas>
+    </div></main>
+    <script src="script.js"></script>
+</body>
