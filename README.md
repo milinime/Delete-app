@@ -1,22 +1,44 @@
 # Delete-app
 
-## Render deployment
+## Render Deployment (100% Free Tier)
 
-This repository is configured as a Render Node web service in `render.yaml`.
+This repository is configured as a Render Node web service in `render.yaml` on the **Free** plan. It does not require any paid persistent disks because data is stored in MongoDB Atlas and files are encrypted and stored in Supabase Storage.
 
-1. Create a new Render Blueprint from the repository.
-2. Deploy the `delete-app` service.
-3. Keep the attached persistent disk enabled. SQLite data, encrypted uploads, logs, and feedback are stored under `/var/data`.
+### 1. Environment Variables on Render
 
-Render supplies `PORT` at runtime. The server uses that value and exposes `/api/health` for the service health check. Set `PUBLIC_BASE_URL` only when generated links need to use a custom public hostname; otherwise the request host is used.
+In your Render dashboard (or during Blueprint creation), set:
 
-For local development:
+- `MONGODB_URI`: Your MongoDB Atlas connection string (e.g. `mongodb+srv://...`)
+- `SUPABASE_URL`: `https://miqgiynhklakfngtcpwk.supabase.co`
+- `SUPABASE_SERVICE_ROLE_KEY`: Your Supabase service role secret key
+- `SUPABASE_STORAGE_BUCKET`: `task-files`
+- `NODE_ENV`: `production`
 
-```sh
-npm ci
-npm start
-```
+Render supplies `PORT` automatically at runtime and exposes `/api/health` for health checks. Set `PUBLIC_BASE_URL` only when generated links need to use a custom public domain.
 
-Open `http://localhost:3000`. Runtime data is kept in `.save-the-file-data/`, and local logs are written to `server.log.txt`.
+### 2. Local Development
 
-Feedback submissions are stored as private JSON files under `feedback/` using the authenticated username and timestamp in each filename. Passwords are never collected or stored.
+1. Create a `.env` file in the root directory:
+   ```env
+   MONGODB_URI="your-mongodb-connection-string"
+   SUPABASE_URL="https://miqgiynhklakfngtcpwk.supabase.co"
+   SUPABASE_SERVICE_ROLE_KEY="your-supabase-service-role-key"
+   SUPABASE_STORAGE_BUCKET="task-files"
+   ```
+
+2. Install dependencies and start:
+   ```sh
+   npm install
+   npm start
+   ```
+
+3. Open `http://localhost:3000`.
+
+2. Install dependencies and start:
+   ```sh
+   npm install
+   npm start
+   ```
+
+3. Open `http://localhost:3000`.
+

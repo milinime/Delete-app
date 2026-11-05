@@ -11,8 +11,11 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.0",
     "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.9",
     "express": "^5.2.1",
+    "mongodb": "^7.8.0",
     "multer": "^2.3.0",
     "sqlite3": "^6.0.1"
   }
