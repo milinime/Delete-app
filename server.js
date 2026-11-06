@@ -573,15 +573,16 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
     const durationSeconds = Number(req.body.durationSeconds);
     const conditionMode = req.body.conditionMode;
     const customCondition = String(req.body.condition || '').trim();
+    const gameHint = String(req.body.gameHint || '').trim();
     const title = String(req.body.title || '').trim();
     const gameDigits = [req.body.gameDigit1, req.body.gameDigit2, req.body.gameDigit3].map(Number);
     const validGame = conditionMode === 'game' && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
-    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (conditionMode === 'game' && !validGame)) {
+    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (conditionMode === 'game' && (!validGame || !gameHint))) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });
     }
     const cleanTitle = await isCleanText(title);
-    const cleanCondition = conditionMode === 'custom' ? await isCleanText(customCondition) : true;
+    const cleanCondition = conditionMode === 'custom' ? await isCleanText(customCondition) : await isCleanText(gameHint);
     const cleanFilename = await isCleanText(req.file.originalname);
     if (!cleanTitle || !cleanCondition || !cleanFilename) {
         fs.rmSync(req.file.path, { force: true });
@@ -606,7 +607,7 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         title,
         filename: req.file.originalname,
         mime_type: req.file.mimetype || 'application/octet-stream',
-        condition: conditionMode === 'game' ? 'Guess the Code: crack the three-digit lock.' : customCondition,
+        condition: conditionMode === 'game' ? `${req.user.username} let a hint: "${gameHint}"` : customCondition,
         storage_path: storagePath,
         encrypted_path: storagePath,
         encryption_key: key,
@@ -617,6 +618,7 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         created_at: Date.now(),
         game_type: conditionMode === 'game' ? 'guessthecode' : null,
         game_secret: conditionMode === 'game' ? gameDigits.join('') : null,
+        game_hint: conditionMode === 'game' ? gameHint : null,
         file_available: true,
         outcome_awarded: 0,
         download_count: 0,
@@ -843,7 +845,12 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
             `${(Number(secret[0]) + 7) % 10}${(Number(secret[1]) + 8) % 10}${(Number(secret[2]) + 9) % 10}`,
             '999',
         ];
-        return json(res, 200, { game: 'guessthecode', clues: clueGuesses });
+        const clues = clueGuesses.map((guess) => {
+            const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
+            const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
+            return { guess, exact, misplaced: shared - exact };
+        });
+        return json(res, 200, { game: 'guessthecode', hint: task.game_hint || '', clues });
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
 });
 

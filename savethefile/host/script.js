@@ -3,6 +3,7 @@ const steps = [...document.querySelectorAll('.step')];
 const fileInput = document.getElementById('file');
 const fileLabel = document.getElementById('file-label');
 const conditionInput = document.getElementById('condition');
+const gameHintInput = document.getElementById('game-hint');
 const deployed = document.getElementById('deployed');
 const error = document.getElementById('error');
 let currentStep = 0;
@@ -14,7 +15,7 @@ function showStep(index) {
     steps.forEach((step, stepIndex) => step.classList.toggle('active', stepIndex === index));
     if (index === 3) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
-        const condition = mode === 'game' ? t('Guess the Code: crack the three-digit lock.') : conditionInput.value.trim();
+        const condition = mode === 'game' ? gameHintInput.value.trim() : conditionInput.value.trim();
         const reviewEl = document.getElementById('review');
         reviewEl.replaceChildren();
         const items = [
@@ -113,14 +114,25 @@ fileInput.addEventListener('change', () => {
 
 document.querySelectorAll('input[name="conditionMode"]').forEach((input) => input.addEventListener('change', () => {
     conditionInput.disabled = input.value !== 'custom' || !input.checked;
+    gameHintInput.disabled = input.value !== 'game' || !input.checked;
+    gameHintInput.required = input.value === 'game' && input.checked;
     document.getElementById('game-code-fields').hidden = input.value !== 'game' || !input.checked;
     document.querySelectorAll('.game-code-fields input').forEach((digitInput) => { digitInput.required = input.value === 'game' && input.checked; });
     document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
 }));
 
+document.querySelectorAll('.game-code-fields input').forEach((digitInput, index, inputs) => digitInput.addEventListener('input', () => {
+    digitInput.value = digitInput.value.replace(/\D/g, '').slice(0, 1);
+    if (digitInput.value && inputs[index + 1]) inputs[index + 1].focus();
+}));
+
 document.querySelectorAll('.next').forEach((button) => button.addEventListener('click', () => {
     if (currentStep === 0 && (!titleInput.value.trim() || !fileInput.files[0])) return;
-    if (currentStep === 1 && document.querySelector('input[name="conditionMode"]:checked').value === 'custom' && !conditionInput.value.trim()) return;
+    if (currentStep === 1) {
+        const mode = document.querySelector('input[name="conditionMode"]:checked').value;
+        if (mode === 'custom' && !conditionInput.value.trim()) return;
+        if (mode === 'game' && (!gameHintInput.value.trim() || [...document.querySelectorAll('.game-code-fields input')].some((input) => !/^\d$/.test(input.value)))) return;
+    }
     if (currentStep === 2 && getDuration() < 60) return;
     showStep(currentStep + 1);
 }));
