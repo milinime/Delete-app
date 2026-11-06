@@ -32,6 +32,7 @@ function logEvent(event, details = {}) {
     } catch {}
 }
 logEvent('SERVER_STARTING', { port: PORT });
+console.log(`MONGODB_URI configured: ${Boolean(process.env.MONGODB_URI)}`);
 
 // Supabase client configuration
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -94,7 +95,14 @@ async function getNextId(sequenceName) {
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '20kb' }));
-app.get('/api/health', (req, res) => json(res, 200, { status: 'ok', time: Date.now() }));
+app.get('/api/health', async (req, res) => {
+    try {
+        await dbReady;
+        return json(res, 200, { status: 'ok', time: Date.now() });
+    } catch (error) {
+        return json(res, 503, { status: 'unavailable', error: 'Database is not ready.' });
+    }
+});
 
 const speedPayload = crypto.randomBytes(64 * 1024);
 app.get('/api/speed/rx', (req, res) => {
