@@ -114,8 +114,8 @@ fileInput.addEventListener('change', () => {
 
 document.querySelectorAll('input[name="conditionMode"]').forEach((input) => input.addEventListener('change', () => {
     conditionInput.disabled = input.value !== 'custom' || !input.checked;
-    gameHintInput.disabled = input.value !== 'game' || !input.checked;
-    gameHintInput.required = input.value === 'game' && input.checked;
+    gameHintInput.disabled = !['game', '2048'].includes(input.value) || !input.checked;
+    gameHintInput.required = ['game', '2048'].includes(input.value) && input.checked;
     document.getElementById('game-code-fields').hidden = input.value !== 'game' || !input.checked;
     document.querySelectorAll('.game-code-fields input').forEach((digitInput) => { digitInput.required = input.value === 'game' && input.checked; });
     document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
@@ -131,7 +131,8 @@ document.querySelectorAll('.next').forEach((button) => button.addEventListener('
     if (currentStep === 1) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
         if (mode === 'custom' && !conditionInput.value.trim()) return;
-        if (mode === 'game' && (!gameHintInput.value.trim() || [...document.querySelectorAll('.game-code-fields input')].some((input) => !/^\d$/.test(input.value)))) return;
+        if (['game', '2048'].includes(mode) && !gameHintInput.value.trim()) return;
+        if (mode === 'game' && [...document.querySelectorAll('.game-code-fields input')].some((input) => !/^\d$/.test(input.value))) return;
     }
     if (currentStep === 2 && getDuration() < 60) return;
     showStep(currentStep + 1);

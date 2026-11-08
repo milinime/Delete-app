@@ -29,7 +29,7 @@ function render(nextTask) {
     document.getElementById('condition').textContent = task.condition;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs);
     document.getElementById('game-countdown').textContent = formatDuration(task.remainingMs);
-    openGameButton.hidden = task.gameType !== 'guessthecode' || task.status !== 'active';
+    openGameButton.hidden = !['guessthecode', '2048'].includes(task.gameType) || task.status !== 'active';
     if (task.status === 'defused') {
         document.getElementById('result').hidden = false;
         document.getElementById('result-copy').textContent = `This read-only result link expires in ${formatDuration(task.resolutionExpiresAt - Date.now())}. The file itself is no longer available.`;
@@ -45,7 +45,8 @@ function render(nextTask) {
 
 openGameButton.addEventListener('click', () => {
     document.getElementById('game-frame-wrap').hidden = false;
-    document.getElementById('game-frame').src = `${localizedPath('/savethefile/games/guessthecode/')}?task=${encodeURIComponent(token)}`;
+    const gamePath = task.gameType === '2048' ? '/savethefile/games/2048/' : '/savethefile/games/guessthecode/';
+    document.getElementById('game-frame').src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}`;
     openGameButton.hidden = true;
 });
 
@@ -83,9 +84,12 @@ window.addEventListener('message', async (event) => {
     const gameFrame = document.getElementById('game-frame');
     if (event.origin !== window.location.origin) return;
     if (!gameFrame || event.source !== gameFrame.contentWindow) return;
-    if (event.data?.type !== 'game-won' || !task) return;
+    if (!task || !['game-won', 'game-2048-won'].includes(event.data?.type)) return;
+    const is2048 = event.data.type === 'game-2048-won';
     if (event.data.task) render(event.data.task);
-    const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/defuse`, { method: 'POST' });
+    const endpoint = is2048 ? `/api/user/tasks/${encodeURIComponent(token)}/game/2048/complete` : `/api/user/tasks/${encodeURIComponent(token)}/defuse`;
+    const options = is2048 ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proof: event.data.proof }) } : { method: 'POST' };
+    const response = await fetch(endpoint, options);
     const result = await response.json();
     if (response.ok) render(result);
     else if (!event.data.task) error.textContent = result.error || 'The game was won, but the task could not be resolved.';

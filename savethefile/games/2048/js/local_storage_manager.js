@@ -19,8 +19,9 @@ window.fakeStorage = {
 };
 
 function LocalStorageManager() {
-  this.bestScoreKey     = "bestScore";
-  this.gameStateKey     = "gameState";
+  var taskKey = new URLSearchParams(window.location.search).get("task") || "local";
+  this.bestScoreKey     = "bestScore:" + taskKey;
+  this.gameStateKey     = "gameState:" + taskKey;
 
   var supported = this.localStorageSupported();
   this.storage = supported ? window.localStorage : window.fakeStorage;

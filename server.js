@@ -577,7 +577,8 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
     const title = String(req.body.title || '').trim();
     const gameDigits = [req.body.gameDigit1, req.body.gameDigit2, req.body.gameDigit3].map(Number);
     const validGame = conditionMode === 'game' && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
-    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (conditionMode === 'game' && (!validGame || !gameHint))) {
+    const isGameMode = ['game', '2048'].includes(conditionMode);
+    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', '2048', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (isGameMode && !gameHint) || (conditionMode === 'game' && !validGame)) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });
     }
@@ -607,7 +608,7 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         title,
         filename: req.file.originalname,
         mime_type: req.file.mimetype || 'application/octet-stream',
-        condition: conditionMode === 'game' ? `${req.user.username} let a hint: "${gameHint}"` : customCondition,
+        condition: isGameMode ? `${req.user.username} let a hint: "${gameHint}"` : customCondition,
         storage_path: storagePath,
         encrypted_path: storagePath,
         encryption_key: key,
@@ -616,9 +617,9 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         expires_at: Date.now() + durationSeconds * 1000,
         status: 'active',
         created_at: Date.now(),
-        game_type: conditionMode === 'game' ? 'guessthecode' : null,
+        game_type: conditionMode === 'game' ? 'guessthecode' : conditionMode === '2048' ? '2048' : null,
         game_secret: conditionMode === 'game' ? gameDigits.join('') : null,
-        game_hint: conditionMode === 'game' ? gameHint : null,
+        game_hint: isGameMode ? gameHint : null,
         file_available: true,
         outcome_awarded: 0,
         download_count: 0,
@@ -852,6 +853,37 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
         });
         return json(res, 200, { game: 'guessthecode', hint: task.game_hint || '', clues });
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
+});
+
+app.post('/api/user/tasks/:token/game/2048/complete', async (req, res) => {
+    try {
+        await dbReady;
+        const user = await sessionUser(req);
+        if (!user) return json(res, 401, { error: 'Log in before playing this game.' });
+        const task = await taskByToken(req.params.token, 'user_token');
+        if (!task || task.game_type !== '2048') return json(res, 404, { error: 'This game is unavailable.' });
+        if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
+        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        const proof = req.body?.proof;
+        const grid = proof?.grid;
+        const moves = proof?.moves;
+        const values = Array.isArray(grid) ? grid.flat() : [];
+        const validGrid = Array.isArray(grid) && grid.length === 4 && grid.every((row) => Array.isArray(row) && row.length === 4 && row.every((value) => Number.isInteger(value) && value >= 0 && value <= 2048 && (value === 0 || (value & (value - 1)) === 0)));
+        if (!validGrid || !values.includes(2048) || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
+            return json(res, 400, { error: 'The completed board proof is invalid.' });
+        }
+        const resolvedAt = Date.now();
+        const remaining = Math.max(0, task.expires_at - resolvedAt);
+        const updated = await mongoDb.collection('tasks').updateOne(
+            { id: task.id, status: 'active' },
+            { $set: { status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_user_id: user.id, resolution_score: 15 } }
+        );
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        await mongoDb.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: 15, defusal_cleared: 1 } }, { upsert: true });
+        await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: -15 } }, { upsert: true });
+        logEvent('GAME_WON', { taskId: task.id, game: task.game_type, userId: user.id, moves: moves.length });
+        return json(res, 200, { won: true, task: publicTask({ ...task, status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_username: user.username, resolution_score: 15 }, requestBaseUrl(req)) });
+    } catch (error) { return json(res, 500, { error: 'The game could not submit its completion.' }); }
 });
 
 app.get('/api/user/tasks/:token/download', async (req, res) => {

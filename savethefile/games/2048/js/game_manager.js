@@ -5,6 +5,7 @@ function GameManager(size, InputManager, Actuator, StorageManager) {
   this.actuator       = new Actuator;
 
   this.startTiles     = 2;
+  this.moveHistory    = [];
 
   this.inputManager.on("move", this.move.bind(this));
   this.inputManager.on("restart", this.restart.bind(this));
@@ -16,6 +17,7 @@ function GameManager(size, InputManager, Actuator, StorageManager) {
 // Restart the game
 GameManager.prototype.restart = function () {
   this.storageManager.clearGameState();
+  this.moveHistory = [];
   this.actuator.continueGame(); // Clear the game won/lost message
   this.setup();
 };
@@ -43,12 +45,14 @@ GameManager.prototype.setup = function () {
     this.over        = previousState.over;
     this.won         = previousState.won;
     this.keepPlaying = previousState.keepPlaying;
+    this.moveHistory = previousState.moveHistory || [];
   } else {
     this.grid        = new Grid(this.size);
     this.score       = 0;
     this.over        = false;
     this.won         = false;
     this.keepPlaying = false;
+    this.moveHistory = [];
 
     // Add the initial tiles
     this.addStartTiles();
@@ -96,6 +100,13 @@ GameManager.prototype.actuate = function () {
     terminated: this.isGameTerminated()
   });
 
+  if (this.over && !this.won) {
+    var self = this;
+    window.setTimeout(function () {
+      if (self.over && !self.won) self.restart();
+    }, 900);
+  }
+
 };
 
 // Represent the current game as an object
@@ -105,7 +116,17 @@ GameManager.prototype.serialize = function () {
     score:       this.score,
     over:        this.over,
     won:         this.won,
-    keepPlaying: this.keepPlaying
+    keepPlaying: this.keepPlaying,
+    moveHistory: this.moveHistory
+  };
+};
+
+GameManager.prototype.proof = function () {
+  return {
+    grid: this.grid.cells.map(function (row) {
+      return row.map(function (tile) { return tile ? tile.value : 0; });
+    }),
+    moves: this.moveHistory.slice()
   };
 };
 
@@ -180,6 +201,7 @@ GameManager.prototype.move = function (direction) {
   });
 
   if (moved) {
+    this.moveHistory.push(direction);
     this.addRandomTile();
 
     if (!this.movesAvailable()) {
@@ -187,6 +209,9 @@ GameManager.prototype.move = function (direction) {
     }
 
     this.actuate();
+    if (this.won && window.parent !== window) {
+      window.parent.postMessage({ type: "game-2048-won", proof: this.proof() }, window.location.origin);
+    }
   }
 };
 
