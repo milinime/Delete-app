@@ -14,10 +14,9 @@ function setMessage(text, kind = '') {
     message.className = `message ${kind}`;
 }
 
-function addRow(container, code, exact, misplaced, isAttempt = false) {
+function addRow(container, code, exact, misplaced) {
     const row = document.createElement('div');
     row.className = 'row';
-    if (isAttempt) row.dataset.attempt = code;
     const codeElement = document.createElement('span');
     codeElement.className = 'code';
     codeElement.textContent = code.split('').join(' ');
@@ -28,13 +27,11 @@ function addRow(container, code, exact, misplaced, isAttempt = false) {
     container.appendChild(row);
 }
 
-function setFieldValue(index) {
-    fields[index].value = fields[index].value.replace(/\D/g, '').slice(0, 1);
-    if (fields[index].value && fields[index + 1]) fields[index + 1].focus();
-}
-
 fields.forEach((field, index) => {
-    field.addEventListener('input', () => setFieldValue(index));
+    field.addEventListener('input', () => {
+        field.value = field.value.replace(/\D/g, '').slice(0, 1);
+        if (field.value && fields[index + 1]) fields[index + 1].focus();
+    });
     field.addEventListener('keydown', (event) => {
         if (event.key === 'Backspace' && !field.value && fields[index - 1]) fields[index - 1].focus();
     });
@@ -45,9 +42,9 @@ async function loadGame() {
     const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/config`, { credentials: 'same-origin', cache: 'no-store' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'This game is unavailable.');
-    hint.textContent = data.hint ? `Host hint: "${data.hint}"` : 'The host left no hint.';
+    hint.textContent = data.hint ? `Host note: "${data.hint}"` : 'The host left no note.';
     data.clues.forEach((clue) => addRow(clues, clue.guess, clue.exact, clue.misplaced));
-    state.textContent = 'Ready';
+    state.textContent = 'READY';
 }
 
 form.addEventListener('submit', async (event) => {
@@ -58,25 +55,25 @@ form.addEventListener('submit', async (event) => {
         return;
     }
     submit.disabled = true;
-    setMessage('Checking with the server...');
+    setMessage('Sending reading to the server...');
     try {
         const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/guess`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guess }) });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'The guess could not be checked.');
+        if (!response.ok) throw new Error(data.error || 'The reading could not be checked.');
         attemptsBlock.hidden = false;
-        addRow(attempts, guess, data.exact || 0, data.misplaced || 0, true);
+        addRow(attempts, guess, data.exact || 0, data.misplaced || 0);
         fields.forEach((field) => { field.value = ''; });
         if (data.won) {
-            state.textContent = 'Complete';
+            state.textContent = 'COMPLETE';
             state.classList.add('complete');
             setMessage('Congratulations, task accomplished.', 'success');
             fields.forEach((field) => { field.disabled = true; });
             window.parent.postMessage({ type: 'game-won', task: data.task }, window.location.origin);
-        } else {
-            setMessage(`${data.exact || 0} exact and ${data.misplaced || 0} misplaced.`);
-            submit.disabled = false;
-            fields[0].focus();
+            return;
         }
+        setMessage(`${data.exact || 0} exact and ${data.misplaced || 0} misplaced.`);
+        submit.disabled = false;
+        fields[0].focus();
     } catch (error) {
         setMessage(error.message, 'error');
         submit.disabled = false;
@@ -84,7 +81,7 @@ form.addEventListener('submit', async (event) => {
 });
 
 loadGame().catch((error) => {
-    state.textContent = 'Unavailable';
+    state.textContent = 'UNAVAILABLE';
     setMessage(error.message, 'error');
     submit.disabled = true;
 });

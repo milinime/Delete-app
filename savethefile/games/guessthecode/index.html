@@ -1,51 +1,40 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Guess the Code | Save the File</title>
+    <title>Code audit | Save the File</title>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <main class="challenge-shell">
-        <header class="challenge-header">
-            <div>
-                <p class="eyebrow">Recipient challenge / server verified</p>
-                <h1>Unlock the file.</h1>
-            </div>
-            <span id="state" class="state">Loading</span>
+    <main class="audit-shell">
+        <header class="audit-header">
+            <a class="brand" href="/">SAVE<span>THE</span>FILE</a>
+            <span id="state" class="state">SYNCING</span>
         </header>
-
-        <section class="challenge-panel" aria-labelledby="challenge-title">
-            <div class="panel-intro">
-                <p class="eyebrow">Guess the code</p>
-                <h2 id="challenge-title">Three digits. One way through.</h2>
-                <p id="hint" class="hint">Fetching the host's hint...</p>
-            </div>
-
-            <form id="guess-form" novalidate>
-                <label class="field-label" for="digit-1">Your attempt</label>
-                <div class="entry-row">
-                    <div class="digit-group" aria-label="Three digit code">
-                        <input id="digit-1" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="First digit">
-                        <input id="digit-2" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Second digit">
-                        <input id="digit-3" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Third digit">
+        <section class="audit-intro">
+            <p class="eyebrow">Recipient console / code audit</p>
+            <h1>Find the signal.</h1>
+            <p id="hint" class="host-note">Loading the host note...</p>
+        </section>
+        <section class="audit-layout">
+            <div class="workspace">
+                <div class="workspace-heading"><div><p class="eyebrow">Live input</p><h2>Submit a reading</h2></div><span class="server-badge">SERVER CHECKED</span></div>
+                <form id="guess-form" novalidate>
+                    <label class="field-label" for="digit-1">Three digit reading</label>
+                    <div class="input-line">
+                        <div class="digit-group" aria-label="Three digit reading">
+                            <input id="digit-1" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="First digit">
+                            <input id="digit-2" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Second digit">
+                            <input id="digit-3" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Third digit">
+                        </div>
+                        <button id="submit" class="button" type="submit">Submit reading</button>
                     </div>
-                    <button id="submit" class="button" type="submit">Check attempt</button>
-                </div>
-            </form>
-            <p id="message" class="message" role="status">Enter three digits to submit an attempt.</p>
-
-            <div class="section-heading">
-                <span>Server clues</span>
-                <span>Result</span>
+                </form>
+                <p id="message" class="message" role="status">Enter one digit in each field.</p>
+                <div id="attempts-block" class="attempts-block" hidden><div class="table-label"><span>Your readings</span><span>Outcome</span></div><div id="attempts" class="rows" aria-live="polite"></div></div>
             </div>
-            <div id="clues" class="rows" aria-live="polite"></div>
-
-            <div id="attempts-block" class="attempts-block" hidden>
-                <div class="section-heading"><span>Your attempts</span><span>Result</span></div>
-                <div id="attempts" class="rows" aria-live="polite"></div>
-            </div>
+            <aside class="clue-board"><div class="workspace-heading"><div><p class="eyebrow">Reference data</p><h2>Known readings</h2></div><span class="clue-count">5 ROWS</span></div><p class="board-copy">Compare each reading with your submission. Exact means the digit and position agree. Misplaced means the digit exists elsewhere.</p><div class="table-label"><span>Reading</span><span>Outcome</span></div><div id="clues" class="rows" aria-live="polite"></div></aside>
         </section>
     </main>
     <script src="game.js"></script>
