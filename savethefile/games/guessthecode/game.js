@@ -1,0 +1,90 @@
+const token = new URLSearchParams(location.search).get('task');
+const fields = [...document.querySelectorAll('.digit')];
+const form = document.getElementById('guess-form');
+const submit = document.getElementById('submit');
+const state = document.getElementById('state');
+const hint = document.getElementById('hint');
+const message = document.getElementById('message');
+const clues = document.getElementById('clues');
+const attemptsBlock = document.getElementById('attempts-block');
+const attempts = document.getElementById('attempts');
+
+function setMessage(text, kind = '') {
+    message.textContent = text;
+    message.className = `message ${kind}`;
+}
+
+function addRow(container, code, exact, misplaced, isAttempt = false) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    if (isAttempt) row.dataset.attempt = code;
+    const codeElement = document.createElement('span');
+    codeElement.className = 'code';
+    codeElement.textContent = code.split('').join(' ');
+    const result = document.createElement('span');
+    result.className = 'result';
+    result.textContent = `${exact} exact / ${misplaced} misplaced`;
+    row.append(codeElement, result);
+    container.appendChild(row);
+}
+
+function setFieldValue(index) {
+    fields[index].value = fields[index].value.replace(/\D/g, '').slice(0, 1);
+    if (fields[index].value && fields[index + 1]) fields[index + 1].focus();
+}
+
+fields.forEach((field, index) => {
+    field.addEventListener('input', () => setFieldValue(index));
+    field.addEventListener('keydown', (event) => {
+        if (event.key === 'Backspace' && !field.value && fields[index - 1]) fields[index - 1].focus();
+    });
+});
+
+async function loadGame() {
+    if (!token) throw new Error('This game link is missing its task token.');
+    const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/config`, { credentials: 'same-origin', cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'This game is unavailable.');
+    hint.textContent = data.hint ? `Host hint: "${data.hint}"` : 'The host left no hint.';
+    data.clues.forEach((clue) => addRow(clues, clue.guess, clue.exact, clue.misplaced));
+    state.textContent = 'Ready';
+}
+
+form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const guess = fields.map((field) => field.value).join('');
+    if (!/^\d{3}$/.test(guess) || submit.disabled) {
+        setMessage('Enter one digit in each field.', 'error');
+        return;
+    }
+    submit.disabled = true;
+    setMessage('Checking with the server...');
+    try {
+        const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/guess`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guess }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'The guess could not be checked.');
+        attemptsBlock.hidden = false;
+        addRow(attempts, guess, data.exact || 0, data.misplaced || 0, true);
+        fields.forEach((field) => { field.value = ''; });
+        if (data.won) {
+            state.textContent = 'Complete';
+            state.classList.add('complete');
+            setMessage('Congratulations, task accomplished.', 'success');
+            fields.forEach((field) => { field.disabled = true; });
+            window.parent.postMessage({ type: 'game-won', task: data.task }, window.location.origin);
+        } else {
+            setMessage(`${data.exact || 0} exact and ${data.misplaced || 0} misplaced.`);
+            submit.disabled = false;
+            fields[0].focus();
+        }
+    } catch (error) {
+        setMessage(error.message, 'error');
+        submit.disabled = false;
+    }
+});
+
+loadGame().catch((error) => {
+    state.textContent = 'Unavailable';
+    setMessage(error.message, 'error');
+    submit.disabled = true;
+});
