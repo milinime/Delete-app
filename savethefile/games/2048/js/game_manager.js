@@ -60,6 +60,9 @@ GameManager.prototype.setup = function () {
 
   // Update the actuator
   this.actuate();
+  if (this.won && window.parent !== window) {
+    window.parent.postMessage({ type: "game-2048-won", proof: this.proof() }, window.location.origin);
+  }
 };
 
 // Set up the initial tiles to start the game with
