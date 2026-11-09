@@ -17,6 +17,8 @@ const privateDir = path.resolve(process.env.SAVE_THE_FILE_DATA_DIR || path.join(
 const logFile = path.resolve(process.env.SAVE_THE_FILE_LOG_FILE || path.join(rootDir, 'server.log.txt'));
 const feedbackDir = path.resolve(process.env.SAVE_THE_FILE_FEEDBACK_DIR || path.join(rootDir, 'feedback'));
 const publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+const rateBuckets = new Map();
+const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md']);
 
 const upload = multer({
     dest: privateDir,
@@ -30,6 +32,9 @@ function logEvent(event, details = {}) {
     try {
         fs.appendFileSync(logFile, `${new Date().toISOString()} ${event} ${JSON.stringify(details)}\n`);
     } catch {}
+}
+function safeLogPath(requestPath) {
+    return String(requestPath || '').replace(/(\/api\/(?:user|host)\/tasks\/)[^/?]+/g, '$1[redacted]');
 }
 logEvent('SERVER_STARTING', { port: PORT });
 console.log(`MONGODB_URI configured: ${Boolean(process.env.MONGODB_URI)}`);
@@ -94,7 +99,31 @@ async function getNextId(sequenceName) {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '20kb' }));
+app.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    next();
+});
+
+function rateLimit(name, limit, windowMs) {
+    return (req, res, next) => {
+        const key = `${name}:${req.ip}`;
+        const now = Date.now();
+        const bucket = rateBuckets.get(key);
+        if (!bucket || bucket.resetAt <= now) {
+            rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+            return next();
+        }
+        if (bucket.count >= limit) return json(res, 429, { error: 'Too many requests. Try again later.' });
+        bucket.count += 1;
+        return next();
+    };
+}
+
 app.get('/api/health', async (req, res) => {
     try {
         await dbReady;
@@ -104,8 +133,8 @@ app.get('/api/health', async (req, res) => {
     }
 });
 
-const speedPayload = crypto.randomBytes(64 * 1024);
-app.get('/api/speed/rx', (req, res) => {
+const speedPayload = crypto.randomBytes(16 * 1024);
+app.get('/api/speed/rx', rateLimit('speed-rx', 30, 60 * 1000), (req, res) => {
     res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Length': speedPayload.length,
@@ -113,12 +142,12 @@ app.get('/api/speed/rx', (req, res) => {
     });
     res.end(speedPayload);
 });
-app.post('/api/speed/tx', express.raw({ type: '*/*', limit: '2mb' }), (req, res) => {
+app.post('/api/speed/tx', rateLimit('speed-tx', 30, 60 * 1000), express.raw({ type: '*/*', limit: '2mb' }), (req, res) => {
     const received = req.body ? req.body.length : 0;
     json(res, 200, { ok: true, received });
 });
 app.use((req, res, next) => {
-    res.on('finish', () => logEvent('HTTP', { method: req.method, path: req.path, status: res.statusCode }));
+    res.on('finish', () => logEvent('HTTP', { method: req.method, path: safeLogPath(req.path), status: res.statusCode }));
     next();
 });
 
@@ -129,7 +158,7 @@ const contentTypes = {
 };
 
 function json(res, status, body) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
 }
 
@@ -219,6 +248,7 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
         condition: includeCondition ? task.condition : null,
         gameType: task.game_type || task.gameType || null,
         gameAttemptsRemaining: task.game_type === '2048' ? Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) : null,
+        gameSeed: task.game_type === '2048' ? task.game_seed || null : null,
         status: task.status === 'active' && remainingMs === 0 ? 'expired' : task.status,
         expiresAt,
         remainingMs,
@@ -256,14 +286,12 @@ async function expireTasks() {
     for (const task of expired) {
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
     }
-    if (expired.length) {
-        await mongoDb.collection('tasks').updateMany(
-            { status: 'active', expires_at: { $lte: now } },
-            { $set: { status: 'expired', resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, file_available: false, encrypted_path: '' } }
-        );
-    }
     for (const task of expired) {
-        if (task.outcome_awarded) continue;
+        const claimed = await mongoDb.collection('tasks').updateOne(
+            { id: task.id, status: 'active', expires_at: { $lte: now }, outcome_awarded: { $ne: 1 } },
+            { $set: { status: 'expired', resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, file_available: false, encrypted_path: '', outcome_awarded: 1 } }
+        );
+        if (!claimed.modifiedCount) continue;
         await mongoDb.collection('user_stats').updateOne(
             { user_id: task.host_user_id },
             { $inc: { score: 20, ultimatums_posed: 1 } },
@@ -276,7 +304,6 @@ async function expireTasks() {
                 { $inc: { defusal_failed: 1, score: -10 } }
             );
         }
-        await mongoDb.collection('tasks').updateOne({ id: task.id }, { $set: { outcome_awarded: 1 } });
         logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id });
     }
 }
@@ -304,19 +331,21 @@ function requireUser(handler) {
             req.user = user;
             return await handler(req, res);
         } catch (error) {
-            console.error('requireUser handler error:', error);
-            logEvent('API_ERROR', { path: req.path, message: error?.message, stack: error?.stack });
+            console.error('requireUser handler error:', error?.message);
+            logEvent('API_ERROR', { path: safeLogPath(req.path), message: error?.message });
             return json(res, 500, { error: 'The request could not be completed.' });
         }
     };
 }
 
 function setSession(res, sessionToken) {
-    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`);
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=604800`);
 }
 
 function clearSession(res) {
-    res.setHeader('Set-Cookie', 'session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
+    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `session=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`);
 }
 
 function userProfile(user) {
@@ -401,17 +430,19 @@ function publicTaskList(tasksList, baseUrl) {
     return tasksList.map((task) => publicTask(task, baseUrl, true));
 }
 
-app.post('/api/auth/request-code', async (req, res) => {
+app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const email = String(req.body.email || '').trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(email)) return json(res, 400, { error: 'Enter a valid email address.' });
+        const verificationCode = crypto.randomInt(100000, 1000000).toString();
         await mongoDb.collection('verification_codes').updateOne(
             { email },
-            { $set: { email, code: '00000', expires_at: Date.now() + 15 * 60 * 1000 } },
+            { $set: { email, code: verificationCode, expires_at: Date.now() + 15 * 60 * 1000, attempts: 0 } },
             { upsert: true }
         );
-        return json(res, 200, { email, message: 'Verification code sent. On localhost, use 00000.' });
+        if (process.env.NODE_ENV !== 'production') return json(res, 200, { email, message: 'Verification code generated for local development.', verificationCode });
+        return json(res, 503, { error: 'Email verification is not configured on this server.' });
     } catch (error) {
         console.error('request-code error:', error);
         logEvent('AUTH_REQUEST_CODE_ERROR', { error: error.message });
@@ -419,12 +450,13 @@ app.post('/api/auth/request-code', async (req, res) => {
     }
 });
 
-app.post('/api/auth/verify-code', async (req, res) => {
+app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const email = String(req.body.email || '').trim().toLowerCase();
         const code = String(req.body.code || '').trim();
-        const record = await mongoDb.collection('verification_codes').findOne({ email, expires_at: { $gt: Date.now() } });
+        const record = await mongoDb.collection('verification_codes').findOne({ email, expires_at: { $gt: Date.now() }, attempts: { $lt: 5 } });
+        await mongoDb.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
         if (!record || record.code !== code) return json(res, 400, { error: 'That verification code is invalid or expired.' });
         return json(res, 200, { verified: true, email });
     } catch (error) {
@@ -434,7 +466,7 @@ app.post('/api/auth/verify-code', async (req, res) => {
     }
 });
 
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const email = String(req.body.email || '').trim().toLowerCase();
@@ -443,6 +475,8 @@ app.post('/api/auth/register', async (req, res) => {
         const code = String(req.body.code || '').trim();
         const verification = await mongoDb.collection('verification_codes').findOne({ email, code, expires_at: { $gt: Date.now() } });
         if (!verification || !/^\w{3,24}$/.test(username) || password.length < 8) return json(res, 400, { error: 'Verify your email, then choose a username and an 8+ character password.' });
+        const pfpData = req.body.pfpData ? String(req.body.pfpData) : null;
+        if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) return json(res, 400, { error: 'Profile image is invalid or too large.' });
         if (!(await isCleanText(username))) return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
         const existing = await mongoDb.collection('users').findOne({ $or: [{ email }, { username }] });
         if (existing) return json(res, 409, { error: 'That email or username is already in use.' });
@@ -453,7 +487,7 @@ app.post('/api/auth/register', async (req, res) => {
             email,
             username,
             password_hash: await bcrypt.hash(password, 10),
-            pfp_data: req.body.pfpData || null,
+            pfp_data: pfpData,
             created_at: Date.now(),
         };
         await mongoDb.collection('users').insertOne(newUser);
@@ -473,7 +507,7 @@ app.post('/api/auth/register', async (req, res) => {
     }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', rateLimit('auth-login', 20, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const loginStr = String(req.body.login || '').trim();
@@ -567,7 +601,7 @@ app.post('/api/feedback', requireUser(async (req, res) => {
     return json(res, 201, { saved: true });
 }));
 
-app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) => {
+app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload.single('file'), requireUser(async (req, res) => {
     if (!req.file) return json(res, 400, { error: 'A file is required.' });
     const stats = await ensureStats(req.user.id);
     if (stats.deploy_remaining <= 0) {
@@ -628,6 +662,7 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         game_hint: isGameMode ? gameHint : null,
         game_attempts: conditionMode === '2048' ? gameAttempts : null,
         game_attempts_remaining: conditionMode === '2048' ? gameAttempts : null,
+        game_seed: conditionMode === '2048' ? crypto.randomBytes(16).toString('hex') : null,
         file_available: true,
         outcome_awarded: 0,
         download_count: 0,
@@ -791,7 +826,7 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The file could not be defused.' }); }
 });
 
-app.post('/api/user/tasks/:token/game/guess', async (req, res) => {
+app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const user = await sessionUser(req);
@@ -864,7 +899,46 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
 });
 
-app.post('/api/user/tasks/:token/game/2048/fail', async (req, res) => {
+function replay2048(seed, moves) {
+    let state = 0;
+    for (const character of String(seed)) state = Math.imul(state ^ character.charCodeAt(0), 16777619) | 0;
+    const random = () => {
+        state = (state + 0x6d2b79f5) | 0;
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+        value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+    const board = Array.from({ length: 4 }, () => Array(4).fill(0));
+    const addTile = () => {
+        const cells = [];
+        for (let x = 0; x < 4; x += 1) for (let y = 0; y < 4; y += 1) if (!board[x][y]) cells.push([x, y]);
+        if (!cells.length) return;
+        const cell = cells[Math.floor(random() * cells.length)];
+        board[cell[0]][cell[1]] = random() < 0.9 ? 2 : 4;
+    };
+    addTile();
+    addTile();
+    for (const direction of moves) {
+        const before = JSON.stringify(board);
+        for (let line = 0; line < 4; line += 1) {
+            const coordinates = direction === 0 ? [0, 1, 2, 3].map((y) => [line, y])
+                : direction === 1 ? [3, 2, 1, 0].map((x) => [x, line])
+                    : direction === 2 ? [3, 2, 1, 0].map((y) => [line, y])
+                        : [0, 1, 2, 3].map((x) => [x, line]);
+            const values = coordinates.map(([x, y]) => board[x][y]).filter(Boolean);
+            const merged = [];
+            for (let index = 0; index < values.length; index += 1) {
+                if (values[index] === values[index + 1]) { merged.push(values[index] * 2); index += 1; } else merged.push(values[index]);
+            }
+            while (merged.length < 4) merged.push(0);
+            coordinates.forEach(([x, y], index) => { board[x][y] = merged[index]; });
+        }
+        if (JSON.stringify(board) !== before) addTile();
+    }
+    return { board, won: board.some((column) => column.includes(2048)) };
+}
+
+app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 120, 60 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const user = await sessionUser(req);
@@ -896,7 +970,7 @@ app.post('/api/user/tasks/:token/game/2048/fail', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The game could not record the failed attempt.' }); }
 });
 
-app.post('/api/user/tasks/:token/game/2048/complete', async (req, res) => {
+app.post('/api/user/tasks/:token/game/2048/complete', rateLimit('game-2048-complete', 10, 60 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const user = await sessionUser(req);
@@ -906,13 +980,12 @@ app.post('/api/user/tasks/:token/game/2048/complete', async (req, res) => {
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
         if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
         const proof = req.body?.proof;
-        const grid = proof?.grid;
         const moves = proof?.moves;
-        const values = Array.isArray(grid) ? grid.flat() : [];
-        const validGrid = Array.isArray(grid) && grid.length === 4 && grid.every((row) => Array.isArray(row) && row.length === 4 && row.every((value) => Number.isInteger(value) && value >= 0 && value <= 2048 && (value === 0 || (value & (value - 1)) === 0)));
-        if (!validGrid || !values.includes(2048) || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
+        if (!task.game_seed || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
             return json(res, 400, { error: 'The completed board proof is invalid.' });
         }
+        const replay = replay2048(task.game_seed, moves);
+        if (!replay.won) return json(res, 400, { error: 'The completed board proof does not reach 2048.' });
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
         const updated = await mongoDb.collection('tasks').updateOne(
@@ -927,7 +1000,7 @@ app.post('/api/user/tasks/:token/game/2048/complete', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The game could not submit its completion.' }); }
 });
 
-app.get('/api/user/tasks/:token/download', async (req, res) => {
+app.get('/api/user/tasks/:token/download', rateLimit('user-download', 20, 60 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const user = await sessionUser(req);
@@ -956,7 +1029,7 @@ app.get('/api/user/tasks/:token/download', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The file could not be recovered.' }); }
 });
 
-app.get('/api/host/tasks/:token/download', requireUser(async (req, res) => {
+app.get('/api/host/tasks/:token/download', rateLimit('host-download', 20, 60 * 60 * 1000), requireUser(async (req, res) => {
     try {
         const task = await taskByToken(req.params.token, 'host_token');
         if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
@@ -991,8 +1064,8 @@ app.post('/api/user/destroy', requireUser(async (req, res) => {
 }));
 
 app.use((err, req, res, next) => {
-    console.error('Unhandled API Error:', err);
-    logEvent('API_UNHANDLED_ERROR', { path: req.path, message: err?.message, stack: err?.stack });
+    console.error('Unhandled API Error:', err?.message);
+    logEvent('API_UNHANDLED_ERROR', { path: safeLogPath(req.path), message: err?.message });
     if (res.headersSent) return next(err);
     return json(res, 500, { error: 'Internal server error.' });
 });
@@ -1035,7 +1108,10 @@ const staticServer = http.createServer(async (req, res) => {
         sendNotFound(res);
         return;
     }
-    if (requestedPath === privateDir || requestedPath.startsWith(`${privateDir}${path.sep}`) || requestedPath === feedbackDir || requestedPath.startsWith(`${feedbackDir}${path.sep}`) || requestedPath === logFile) {
+    const relativePath = path.relative(rootDir, requestedPath);
+    const pathParts = relativePath.split(path.sep);
+    const hasSensitiveName = pathParts.some((part) => part.startsWith('.') || sensitiveNames.has(part) || part.endsWith('.env') || part.endsWith('.pem') || part.endsWith('.key') || part.endsWith('.log'));
+    if (hasSensitiveName || requestedPath === privateDir || requestedPath.startsWith(`${privateDir}${path.sep}`) || requestedPath === feedbackDir || requestedPath.startsWith(`${feedbackDir}${path.sep}`) || requestedPath === logFile) {
         sendNotFound(res);
         return;
     }
@@ -1091,12 +1167,12 @@ server.on('clientError', (err, socket) => {
 });
 
 process.on('uncaughtException', (err) => {
-    console.error('Uncaught Exception:', err);
-    logEvent('UNCAUGHT_EXCEPTION', { message: err?.message, stack: err?.stack });
+    console.error('Uncaught Exception:', err?.message);
+    logEvent('UNCAUGHT_EXCEPTION', { message: err?.message });
 });
 
 process.on('unhandledRejection', (reason, promise) => {
-    console.error('Unhandled Rejection:', reason);
+    console.error('Unhandled Rejection:', reason instanceof Error ? reason.message : String(reason));
     logEvent('UNHANDLED_REJECTION', { reason: reason instanceof Error ? reason.message : String(reason) });
 });
 

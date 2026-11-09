@@ -23,7 +23,7 @@ tabs.forEach((tab) => tab.addEventListener('click', () => {
 }));
 document.getElementById('send-code').addEventListener('click', async () => {
     email = document.getElementById('email').value.trim();
-    try { await send('/api/auth/request-code', { email }); showMessage('Code sent. Enter 00000 to continue.', false); showRegisterStep(2); } catch (error) { showMessage(error.message); }
+    try { const result = await send('/api/auth/request-code', { email }); showMessage(result.verificationCode ? `Development code: ${result.verificationCode}` : 'Code sent. Enter the code from your email.', false); showRegisterStep(2); } catch (error) { showMessage(error.message); }
 });
 document.getElementById('verify-code').addEventListener('click', async () => {
     code = document.getElementById('code').value.trim();

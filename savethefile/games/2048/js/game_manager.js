@@ -7,6 +7,8 @@ function GameManager(size, InputManager, Actuator, StorageManager) {
   this.startTiles     = 2;
   this.moveHistory    = [];
   this.failureReported = false;
+  this.seed = new URLSearchParams(window.location.search).get("seed") || "local";
+  this.randomState = 0;
 
   this.inputManager.on("move", this.move.bind(this));
   this.inputManager.on("restart", this.restart.bind(this));
@@ -38,6 +40,10 @@ GameManager.prototype.isGameTerminated = function () {
 GameManager.prototype.setup = function () {
   var previousState = this.storageManager.getGameState();
   this.failureReported = false;
+  this.randomState = 0;
+  for (var seedIndex = 0; seedIndex < this.seed.length; seedIndex++) {
+    this.randomState = Math.imul(this.randomState ^ this.seed.charCodeAt(seedIndex), 16777619) | 0;
+  }
 
   // Reload the game from a previous game if present
   if (previousState) {
@@ -48,6 +54,7 @@ GameManager.prototype.setup = function () {
     this.won         = previousState.won;
     this.keepPlaying = previousState.keepPlaying;
     this.moveHistory = previousState.moveHistory || [];
+    for (var moveIndex = 0; moveIndex < this.moveHistory.length * 2 + 4; moveIndex++) this.random();
   } else {
     this.grid        = new Grid(this.size);
     this.score       = 0;
@@ -77,11 +84,20 @@ GameManager.prototype.addStartTiles = function () {
 // Adds a tile in a random position
 GameManager.prototype.addRandomTile = function () {
   if (this.grid.cellsAvailable()) {
-    var value = Math.random() < 0.9 ? 2 : 4;
-    var tile = new Tile(this.grid.randomAvailableCell(), value);
+    var cells = this.grid.availableCells();
+    var cell = cells[Math.floor(this.random() * cells.length)];
+    var value = this.random() < 0.9 ? 2 : 4;
+    var tile = new Tile(cell, value);
 
     this.grid.insertTile(tile);
   }
+};
+
+GameManager.prototype.random = function () {
+  this.randomState = (this.randomState + 0x6d2b79f5) | 0;
+  var value = Math.imul(this.randomState ^ (this.randomState >>> 15), 1 | this.randomState);
+  value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+  return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
 };
 
 // Sends the updated grid to the actuator

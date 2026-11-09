@@ -1,5 +1,5 @@
 (() => {
-    const speedCheckIntervalMs = 600;
+    const speedCheckIntervalMs = 30000;
     const translate = (value) => typeof window.t === 'function' ? window.t(value) : value;
     const banner = document.createElement('div');
     banner.className = 'connection-banner';
@@ -32,7 +32,7 @@
             const rxDuration = Math.max(0.001, (performance.now() - rxStart) / 1000);
             const rxBps = (rxBuf.byteLength * 8) / rxDuration;
 
-            const txPayload = new Uint8Array(32 * 1024);
+            const txPayload = new Uint8Array(8 * 1024);
             const txStart = performance.now();
             const txRes = await fetch('/api/speed/tx', { method: 'POST', body: txPayload, cache: 'no-store' });
             if (!txRes.ok) throw new Error('offline');

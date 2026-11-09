@@ -63,7 +63,8 @@ openGameButton.addEventListener('click', () => {
     gameFrameWrap.classList.remove('game-closing');
     requestAnimationFrame(() => gameFrameWrap.classList.add('game-opening'));
     const gamePath = task.gameType === '2048' ? '/savethefile/games/2048/' : '/savethefile/games/guessthecode/';
-    gameFrame.src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}`;
+    const seedQuery = task.gameType === '2048' && task.gameSeed ? `&seed=${encodeURIComponent(task.gameSeed)}` : '';
+    gameFrame.src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}${seedQuery}`;
     openGameButton.hidden = true;
 });
 
