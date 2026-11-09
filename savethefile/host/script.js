@@ -4,6 +4,8 @@ const fileInput = document.getElementById('file');
 const fileLabel = document.getElementById('file-label');
 const conditionInput = document.getElementById('condition');
 const gameHintInput = document.getElementById('game-hint');
+const gameAttemptsInput = document.getElementById('game-attempts');
+const gameAttemptsField = document.getElementById('game-attempts-field');
 const deployed = document.getElementById('deployed');
 const error = document.getElementById('error');
 let currentStep = 0;
@@ -15,13 +17,14 @@ function showStep(index) {
     steps.forEach((step, stepIndex) => step.classList.toggle('active', stepIndex === index));
     if (index === 3) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
-        const condition = mode === 'game' ? gameHintInput.value.trim() : conditionInput.value.trim();
+        const condition = ['game', '2048'].includes(mode) ? gameHintInput.value.trim() : conditionInput.value.trim();
         const reviewEl = document.getElementById('review');
         reviewEl.replaceChildren();
         const items = [
             [t('Title'), document.getElementById('title').value],
             [t('File'), fileInput.files[0]?.name || t('None')],
             [t('Condition'), condition],
+            ...(mode === '2048' ? [['2048 retries', gameAttemptsInput.value]] : []),
             [t('Countdown'), formatDuration(getDuration())],
         ];
         items.forEach(([label, val]) => {
@@ -116,10 +119,16 @@ document.querySelectorAll('input[name="conditionMode"]').forEach((input) => inpu
     conditionInput.disabled = input.value !== 'custom' || !input.checked;
     gameHintInput.disabled = !['game', '2048'].includes(input.value) || !input.checked;
     gameHintInput.required = ['game', '2048'].includes(input.value) && input.checked;
+    gameAttemptsInput.disabled = input.value !== '2048' || !input.checked;
+    gameAttemptsInput.required = input.value === '2048' && input.checked;
+    gameAttemptsField.hidden = input.value !== '2048' || !input.checked;
     document.getElementById('game-code-fields').hidden = input.value !== 'game' || !input.checked;
     document.querySelectorAll('.game-code-fields input').forEach((digitInput) => { digitInput.required = input.value === 'game' && input.checked; });
     document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
 }));
+gameAttemptsInput.disabled = true;
+gameAttemptsInput.required = false;
+gameAttemptsField.hidden = true;
 
 document.querySelectorAll('.game-code-fields input').forEach((digitInput, index, inputs) => digitInput.addEventListener('input', () => {
     digitInput.value = digitInput.value.replace(/\D/g, '').slice(0, 1);

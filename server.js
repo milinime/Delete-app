@@ -209,13 +209,16 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
     const fileAvailable = Boolean(task.file_available !== false && (task.storage_path || task.encrypted_path));
     const remainingMs = isDefused
         ? Math.max(0, task.resolved_remaining_ms || 0)
-        : Math.max(0, expiresAt - Date.now());
+        : ['expired', 'aborted'].includes(task.status)
+            ? 0
+            : Math.max(0, expiresAt - Date.now());
     const result = {
         id: task.id,
         title: task.title,
         filename: task.filename,
         condition: includeCondition ? task.condition : null,
         gameType: task.game_type || task.gameType || null,
+        gameAttemptsRemaining: task.game_type === '2048' ? Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) : null,
         status: task.status === 'active' && remainingMs === 0 ? 'expired' : task.status,
         expiresAt,
         remainingMs,
@@ -228,6 +231,7 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
         result.resolutionExpiresAt = task.resolution_expires_at || null;
         result.resolvedRemainingMs = task.resolved_remaining_ms || 0;
         result.resolutionScore = task.resolution_score || 0;
+        result.resolutionReason = task.resolution_reason || null;
         result.defusedBy = task.defused_by_username || null;
         result.scoreWinner = isDefused ? (task.defused_by_username || task.host_username) : task.host_username;
         result.abortedMessage = task.status === 'aborted' ? 'Unable to fetch conditions. The ultimatum was aborted.' : null;
@@ -574,11 +578,13 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
     const conditionMode = req.body.conditionMode;
     const customCondition = String(req.body.condition || '').trim();
     const gameHint = String(req.body.gameHint || '').trim();
+    const gameAttempts = Number(req.body.gameAttempts);
     const title = String(req.body.title || '').trim();
     const gameDigits = [req.body.gameDigit1, req.body.gameDigit2, req.body.gameDigit3].map(Number);
     const validGame = conditionMode === 'game' && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
     const isGameMode = ['game', '2048'].includes(conditionMode);
-    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', '2048', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (isGameMode && !gameHint) || (conditionMode === 'game' && !validGame)) {
+    const validAttempts = conditionMode === '2048' && Number.isSafeInteger(gameAttempts) && gameAttempts >= 1 && gameAttempts <= 1000;
+    if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', '2048', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (isGameMode && !gameHint) || (conditionMode === 'game' && !validGame) || (conditionMode === '2048' && !validAttempts)) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });
     }
@@ -620,6 +626,8 @@ app.post('/api/host/tasks', upload.single('file'), requireUser(async (req, res) 
         game_type: conditionMode === 'game' ? 'guessthecode' : conditionMode === '2048' ? '2048' : null,
         game_secret: conditionMode === 'game' ? gameDigits.join('') : null,
         game_hint: isGameMode ? gameHint : null,
+        game_attempts: conditionMode === '2048' ? gameAttempts : null,
+        game_attempts_remaining: conditionMode === '2048' ? gameAttempts : null,
         file_available: true,
         outcome_awarded: 0,
         download_count: 0,
@@ -836,8 +844,9 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
         const user = await sessionUser(req);
         if (!user) return json(res, 401, { error: 'Log in before playing this game.' });
         const task = await taskByToken(req.params.token, 'user_token');
-        if (!task || task.game_type !== 'guessthecode') return json(res, 404, { error: 'This game is unavailable.' });
+        if (!task || !['guessthecode', '2048'].includes(task.game_type)) return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
+        if (task.game_type === '2048') return json(res, 200, { game: '2048', hint: task.game_hint || '', attemptsRemaining: Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) });
         const secret = task.game_secret;
         const clueGuesses = [
             `${secret[0]}${(Number(secret[1]) + 1) % 10}${(Number(secret[2]) + 2) % 10}`,
@@ -853,6 +862,38 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
         });
         return json(res, 200, { game: 'guessthecode', hint: task.game_hint || '', clues });
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
+});
+
+app.post('/api/user/tasks/:token/game/2048/fail', async (req, res) => {
+    try {
+        await dbReady;
+        const user = await sessionUser(req);
+        if (!user) return json(res, 401, { error: 'Log in before playing this game.' });
+        const task = await taskByToken(req.params.token, 'user_token');
+        if (!task || task.game_type !== '2048') return json(res, 404, { error: 'This game is unavailable.' });
+        if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
+        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        const remaining = Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1));
+        if (remaining <= 0) return json(res, 409, { error: 'No retries remain.' });
+        const nextRemaining = remaining - 1;
+        if (nextRemaining > 0) {
+            const updated = await mongoDb.collection('tasks').updateOne({ id: task.id, status: 'active', game_attempts_remaining: remaining }, { $set: { game_attempts_remaining: nextRemaining } });
+            if (!updated.modifiedCount) return json(res, 409, { error: 'The retry count changed. Try again.' });
+            return json(res, 200, { exhausted: false, attemptsRemaining: nextRemaining });
+        }
+        const now = Date.now();
+        const updated = await mongoDb.collection('tasks').updateOne(
+            { id: task.id, status: 'active', game_attempts_remaining: remaining },
+            { $set: { status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '', outcome_awarded: 1 } }
+        );
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
+        await mongoDb.collection('task_recipients').updateOne({ task_id: task.id, user_id: user.id }, { $set: { task_id: task.id, user_id: user.id } }, { upsert: true });
+        await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: 20, ultimatums_posed: 1 } }, { upsert: true });
+        await mongoDb.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: -10, defusal_failed: 1 } }, { upsert: true });
+        logEvent('GAME_FAILED', { taskId: task.id, game: task.game_type, userId: user.id });
+        return json(res, 200, { exhausted: true, attemptsRemaining: 0, task: publicTask({ ...task, status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '' }, requestBaseUrl(req)) });
+    } catch (error) { return json(res, 500, { error: 'The game could not record the failed attempt.' }); }
 });
 
 app.post('/api/user/tasks/:token/game/2048/complete', async (req, res) => {

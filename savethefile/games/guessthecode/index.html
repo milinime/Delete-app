@@ -9,150 +9,17 @@
 <body>
     <main class="challenge-shell">
         <header class="challenge-header">
-            <div>
-                <p class="eyebrow">Recipient challenge / server verified</p>
-                <h1>Unlock the file.</h1>
-            </div>
+            <div><p class="eyebrow">Recipient challenge / server verified</p><h1>Unlock the file.</h1></div>
             <span id="state" class="state">Loading</span>
         </header>
-
         <section class="challenge-panel" aria-labelledby="challenge-title">
-            <div class="panel-intro">
-                <p class="eyebrow">Guess the code</p>
-                <h2 id="challenge-title">Three digits. One way through.</h2>
-                <p id="hint" class="hint">Fetching the host's hint...</p>
-            </div>
-
-            <form id="guess-form" novalidate>
-                <label class="field-label" for="digit-1">Your attempt</label>
-                <div class="entry-row">
-                    <div class="digit-group" aria-label="Three digit code">
-                        <input id="digit-1" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="First digit">
-                        <input id="digit-2" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Second digit">
-                        <input id="digit-3" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Third digit">
-                    </div>
-                    <button id="submit" class="button" type="submit">Check attempt</button>
-                </div>
-            </form>
+            <div class="panel-intro"><p class="eyebrow">Guess the code</p><h2 id="challenge-title">Three digits. One way through.</h2><p id="hint" class="hint">Fetching the host's hint...</p></div>
+            <form id="guess-form" novalidate><label class="field-label" for="digit-1">Your attempt</label><div class="entry-row"><div class="digit-group" aria-label="Three digit code"><input id="digit-1" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="First digit"><input id="digit-2" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Second digit"><input id="digit-3" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Third digit"></div><button id="submit" class="button" type="submit">Check attempt</button></div></form>
             <p id="message" class="message" role="status">Enter three digits to submit an attempt.</p>
-
-            <div class="section-heading">
-                <span>Server clues</span>
-                <span>Result</span>
-            </div>
-            <div id="clues" class="rows" aria-live="polite"></div>
-
-            <div id="attempts-block" class="attempts-block" hidden>
-                <div class="section-heading"><span>Your attempts</span><span>Result</span></div>
-                <div id="attempts" class="rows" aria-live="polite"></div>
-            </div>
+            <div class="section-heading"><span>Server clues</span><span>Result</span></div><div id="clues" class="rows" aria-live="polite"></div>
+            <div id="attempts-block" class="attempts-block" hidden><div class="section-heading"><span>Your attempts</span><span>Result</span></div><div id="attempts" class="rows" aria-live="polite"></div></div>
         </section>
     </main>
     <script src="game.js"></script>
 </body>
-</html>
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Crack The Code | DEVELOPER PARTH</title>
-    <link rel="stylesheet" href="index-style.css">
-    <link rel="shortcut icon" type="image/x-icon" href="res/favicon.png">
-    <script type="text/javascript" src="generateNew.js"></script>
-    <script type="text/javascript" src="interactions.js"></script>
-</head>
-
-<body onload="generateNew()">
-    <!--Intro-->
-    <div id="intro" class="intro">
-        <h1>CRACK THE CODE</h1>
-        <span>By Parth Thukral</span>
-    </div>
-
-    <!--Header-->
-    <div class="header">
-        <span id="headerLabel">CAN YOU CRACK THE CODE?</span>
-
-        <a href="#license" onclick="showLicense(); return false;">
-            <div class="frame">
-                <div class="center">
-                    <div class="circle">
-                        <div class="sky"></div>
-                        <div class="sun"></div>
-                        <div class="side-left"></div>
-                        <div class="side-right"></div>
-                        <div class="shadow"></div>
-                        <div class="ground"></div>
-                    </div>
-                </div>
-            </div>
-        </a>
-    </div>
-
-    <!--Lock-->
-    <div class="lock-animation" id="lockAnimation">
-        <div class="lock-base">
-            <!--Enter Code-->
-            <input class="code-input" type="number" id="guess1" autofocus="autofocus" oninput="onCodeInput(1)"
-                onkeydown="return event.keyCode !== 69" placeholder="0">
-            <input class="code-input" type="number" id="guess2" autofocus="autofocus" oninput="onCodeInput(2)"
-                onkeydown="return event.keyCode !== 69" placeholder="0">
-            <input class="code-input" type="number" id="guess3" autofocus="autofocus" oninput="onCodeInput(3)"
-                onkeydown="return event.keyCode !== 69" placeholder="0">
-        </div>
-    </div>
-
-    <!--Hints-->
-    <div class="hint-wrapper">
-        <section class="hint">
-            <section class="hint-top">
-                <span id="hint1">0 0 0</span>
-            </section>
-            <span class="hint-text" style="color: #4CAF50">2 CORRECT BUT<br />WRONG PLACED</span>
-        </section>
-
-        <section class="hint">
-            <section class="hint-top">
-                <span id="hint2">0 0 0</span>
-            </section>
-            <span class="hint-text" style="color: #CCDB39">1 CORRECT AND<br />WELL PLACED</span>
-        </section>
-
-        <section class="hint">
-            <section class="hint-top">
-                <span id="hint3">0 0 0</span>
-            </section>
-            <span class="hint-text" style="color: #FEC007">1 CORRECT BUT<br />WRONG PLACED</span>
-        </section>
-
-        <section class="hint">
-            <section class="hint-top">
-                <span id="hint4">0 0 0</span>
-            </section>
-            <span class="hint-text" style="color: #FEC007">1 CORRECT BUT<br />WRONG PLACED</span>
-        </section>
-
-        <section class="hint">
-            <section class="hint-top">
-                <span id="hint5">0 0 0</span>
-            </section>
-            <span class="hint-text" style="color: #F44336">NOTHING IS<br />CORRECT</span>
-        </section>
-    </div>
-
-    <!--Continue Button-->
-    <button onclick="generateNew()" id="continueButton" class="continue-button">Continue</button>
-
-    <!--Footer-->
-    <footer class="footer">
-        <span id="answerLabel" onclick="revealAnswer()">Nice try... But you have to solve it</section>
-    </footer>
-    <pre id="license" hidden></pre>
-
-
-</body>
-
 </html>

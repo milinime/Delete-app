@@ -6,6 +6,7 @@ function GameManager(size, InputManager, Actuator, StorageManager) {
 
   this.startTiles     = 2;
   this.moveHistory    = [];
+  this.failureReported = false;
 
   this.inputManager.on("move", this.move.bind(this));
   this.inputManager.on("restart", this.restart.bind(this));
@@ -36,6 +37,7 @@ GameManager.prototype.isGameTerminated = function () {
 // Set up the game
 GameManager.prototype.setup = function () {
   var previousState = this.storageManager.getGameState();
+  this.failureReported = false;
 
   // Reload the game from a previous game if present
   if (previousState) {
@@ -104,6 +106,10 @@ GameManager.prototype.actuate = function () {
   });
 
   if (this.over && !this.won) {
+    if (!this.failureReported && window.parent !== window) {
+      this.failureReported = true;
+      window.parent.postMessage({ type: "game-2048-failed" }, window.location.origin);
+    }
     var self = this;
     window.setTimeout(function () {
       if (self.over && !self.won) self.restart();

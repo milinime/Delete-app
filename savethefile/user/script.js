@@ -4,6 +4,10 @@ const taskPanel = document.getElementById('task-panel');
 const expired = document.getElementById('expired');
 const error = document.getElementById('error');
 const openGameButton = document.getElementById('open-game');
+const gameAlert = document.getElementById('game-alert');
+const gameFrameWrap = document.getElementById('game-frame-wrap');
+const gameFrame = document.getElementById('game-frame');
+const fullscreenGameButton = document.getElementById('fullscreen-game');
 let task;
 
 function formatDuration(milliseconds) {
@@ -23,12 +27,23 @@ function render(nextTask) {
             document.getElementById('closed-copy').textContent = t('The ultimatum was aborted. The file has been removed from the server.');
             document.getElementById('closed-outcome').textContent = t('Aborted');
         }
+        if (task.resolutionReason === 'game_attempts_exhausted') {
+            document.getElementById('closed-title').textContent = 'No retries left.';
+            document.getElementById('closed-copy').textContent = 'The game was not completed in time. The file has been destroyed and the host wins the ultimatum.';
+            document.getElementById('closed-outcome').textContent = 'Game failed';
+        }
         return;
     }
     taskPanel.hidden = false;
     document.getElementById('condition').textContent = task.condition;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs);
     document.getElementById('game-countdown').textContent = formatDuration(task.remainingMs);
+    if (task.gameType === '2048' && task.status === 'active') {
+        gameAlert.hidden = false;
+        gameAlert.textContent = `Alert : You have ${task.gameAttemptsRemaining} retries to solve this game otherwise no matter the time countdown you lose the file Make it count !`;
+    } else {
+        gameAlert.hidden = true;
+    }
     openGameButton.hidden = !['guessthecode', '2048'].includes(task.gameType) || task.status !== 'active';
     if (task.status === 'defused') {
         document.getElementById('result').hidden = false;
@@ -44,11 +59,24 @@ function render(nextTask) {
 }
 
 openGameButton.addEventListener('click', () => {
-    document.getElementById('game-frame-wrap').hidden = false;
+    gameFrameWrap.hidden = false;
+    gameFrameWrap.classList.remove('game-closing');
+    requestAnimationFrame(() => gameFrameWrap.classList.add('game-opening'));
     const gamePath = task.gameType === '2048' ? '/savethefile/games/2048/' : '/savethefile/games/guessthecode/';
-    document.getElementById('game-frame').src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}`;
+    gameFrame.src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}`;
     openGameButton.hidden = true;
 });
+
+fullscreenGameButton.addEventListener('click', async () => {
+    const target = gameFrameWrap;
+    if (document.fullscreenElement) return document.exitFullscreen();
+    if (target.requestFullscreen) await target.requestFullscreen();
+});
+
+function closeGameWithAnimation() {
+    gameFrameWrap.classList.remove('game-opening');
+    gameFrameWrap.classList.add('game-closing');
+}
 
 async function loadTask() {
     if (!token) throw new Error('This task link is missing its access token.');
@@ -81,12 +109,25 @@ async function poll() {
 }
 
 window.addEventListener('message', async (event) => {
-    const gameFrame = document.getElementById('game-frame');
     if (event.origin !== window.location.origin) return;
     if (!gameFrame || event.source !== gameFrame.contentWindow) return;
-    if (!task || !['game-won', 'game-2048-won'].includes(event.data?.type)) return;
+    if (!task || !['game-won', 'game-2048-won', 'game-2048-failed'].includes(event.data?.type)) return;
+    if (event.data.type === 'game-2048-failed') {
+        const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/2048/fail`, { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok) return;
+        gameFrame.contentWindow.postMessage({ type: 'game-2048-attempts', remaining: result.attemptsRemaining }, window.location.origin);
+        if (result.exhausted) {
+            gameFrame.contentWindow.postMessage({ type: 'game-2048-exhausted' }, window.location.origin);
+            closeGameWithAnimation();
+            setTimeout(() => render(result.task), 650);
+        } else {
+            gameAlert.hidden = false;
+            gameAlert.textContent = `Alert : You have ${result.attemptsRemaining} retries to solve this game otherwise no matter the time countdown you lose the file Make it count !`;
+        }
+        return;
+    }
     const is2048 = event.data.type === 'game-2048-won';
-    if (event.data.task) render(event.data.task);
     const endpoint = is2048 ? `/api/user/tasks/${encodeURIComponent(token)}/game/2048/complete` : `/api/user/tasks/${encodeURIComponent(token)}/defuse`;
     const options = is2048 ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ proof: event.data.proof }) } : { method: 'POST' };
     const response = await fetch(endpoint, options);
