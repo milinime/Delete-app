@@ -9,13 +9,13 @@ body {
 
 body {
 	min-height: 100dvh;
-	overflow: hidden;
+	overflow-x: hidden;
+	overflow-y: auto;
 }
 
 .recipient-shell {
 	width: 100%;
 	max-width: none;
-	height: 100dvh;
 	min-height: 100dvh;
 	display: flex;
 	flex-direction: column;
@@ -28,13 +28,13 @@ body {
 
 .recipient-shell .panel {
 	min-height: 0;
-	flex: 1 1 auto;
-	overflow: auto;
+	flex: 0 1 auto;
+	overflow: visible;
 }
 
 .game-frame-wrap iframe {
-	height: min(720px, calc(100dvh - 300px));
-	min-height: 320px;
+	height: 900px;
+	min-height: 0;
 }
 
 @media (max-width: 650px) {
@@ -47,7 +47,7 @@ body {
 	}
 
 	.game-frame-wrap iframe {
-		height: max(320px, calc(100dvh - 330px));
+		height: 760px;
 	}
 }
 .recipient-shell{width:100%;max-width:1500px;padding-left:clamp(20px,5vw,90px);padding-right:clamp(20px,5vw,90px)}.recipient-shell .panel{width:100%;min-height:calc(100vh - 130px);padding:clamp(28px,5vw,80px)}.game-frame-wrap{border:2px solid var(--acid);border-radius:18px;overflow:hidden;box-shadow:0 0 35px #d8ff5520}.game-frame-wrap iframe{height:clamp(620px,78vh,900px);min-height:620px}
@@ -61,3 +61,4 @@ body,button,input,textarea,select{font-family:'Segoe UI',SegoeUI,sans-serif!impo
 .shell { max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }
 .recipient-shell { padding-left: clamp(20px, 5vw, 72px); padding-right: clamp(20px, 5vw, 72px); }
 .game-alert{border-left:3px solid var(--red);background:#ff6b5714;color:#ffb0a2;padding:14px 16px;margin:18px 0 0;font:13px 'DM Mono';line-height:1.5}.game-frame-wrap{transform-origin:top center;opacity:1;transition:opacity .55s ease,transform .55s ease,max-height .55s ease}.game-frame-wrap[hidden]{display:none}.game-frame-wrap.game-opening{animation:game-open .55s ease both}.game-frame-wrap.game-closing{opacity:0;transform:scale(.92) translateY(-18px);max-height:0;overflow:hidden}.game-control{border:1px solid var(--line);background:transparent;color:var(--ink);padding:8px 10px;font:11px 'DM Mono';cursor:pointer}.game-control:hover{border-color:var(--acid);color:var(--acid)}@keyframes game-open{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+body{overflow-x:hidden!important;overflow-y:auto!important}.recipient-shell{height:auto!important;min-height:100dvh!important}.recipient-shell .panel{flex:0 1 auto!important;overflow:visible!important}.game-frame-wrap iframe{height:900px!important;min-height:0!important}@media(max-width:650px){.game-frame-wrap iframe{height:760px!important}}
