@@ -60,7 +60,7 @@ function renderTask(nextTask) {
     document.getElementById('solution-card').hidden = !task.gameSolution;
     document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
     if (task.status === 'defused') {
-        document.getElementById('host-status').textContent = t('The ultimatum was defused by the recipient.');
+        document.getElementById('host-status').textContent = t('The file was defused by the recipient.');
     } else if (task.status === 'expired') {
         document.getElementById('host-status').textContent = t('The deadline passed. The encrypted file has been erased.');
     }
@@ -241,7 +241,7 @@ fetch('/api/profile').then((r) => {
             const warning = document.createElement('div');
             warning.className = 'auth-banner-warning';
             warning.style.cssText = 'background:#2d1b17;border:1px solid #ff6b57;padding:14px;margin-top:16px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;';
-            warning.innerHTML = `<span style="color:#ffb0a2;font-size:13px;font-family:'DM Mono',monospace;">${t('You are not connected to an account. Please log in to deploy an ultimatum.')}</span><a href="${localizedPath('/auth/')}" class="button" style="padding:8px 14px;font-size:12px;">${t('Log in')}</a>`;
+            warning.innerHTML = `<span style="color:#ffb0a2;font-size:13px;font-family:'DM Mono',monospace;">${t('You are not connected to an account. Please log in to deploy a file.')}</span><a href="${localizedPath('/auth/')}" class="button" style="padding:8px 14px;font-size:12px;">${t('Log in')}</a>`;
             intro.appendChild(warning);
         }
         document.querySelectorAll('button:not(.back):not([href]), input, textarea').forEach((el) => {
@@ -256,11 +256,11 @@ document.getElementById('copy-link').addEventListener('click', async () => {
     document.getElementById('copy-link').textContent = t('Link copied');
 });
 document.getElementById('abort').addEventListener('click', async () => {
-    if (!task || !confirm(t('Abort this ultimatum? The file will be removed and 15 points will be deducted.'))) return;
+    if (!task || !confirm(t('Abort this challenge? The file will be removed and 15 points will be deducted.'))) return;
     const response = await fetch(`/api/host/tasks/${task.hostToken}/abort`, { method: 'POST' });
     const result = await response.json();
     if (response.ok) renderTask(result);
-    else alert(result.error || t('The ultimatum could not be aborted.'));
+    else alert(result.error || t('The challenge could not be aborted.'));
 });
 document.getElementById('defuse').addEventListener('click', async () => {
     const response = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });

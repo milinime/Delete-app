@@ -60,7 +60,7 @@ function createTaskCard(task) {
     }
     return article;
 }
-function render() { const tasks = currentTasks(); updateCounts(); document.getElementById('view-label').textContent = t(currentView === 'awaiting' ? 'awaiting files' : 'ultimatums'); document.getElementById('page-title').textContent = t(currentView === 'awaiting' ? 'Keep an eye on the clock.' : 'Everything you set in motion.'); taskList.replaceChildren(...tasks.map(createTaskCard)); emptyState.hidden = tasks.length > 0; taskList.hidden = tasks.length === 0; }
+function render() { const tasks = currentTasks(); updateCounts(); document.getElementById('view-label').textContent = t(currentView === 'awaiting' ? 'awaiting files' : 'deployed files'); document.getElementById('page-title').textContent = t(currentView === 'awaiting' ? 'Keep an eye on the clock.' : 'Everything you set in motion.'); taskList.replaceChildren(...tasks.map(createTaskCard)); emptyState.hidden = tasks.length > 0; taskList.hidden = tasks.length === 0; }
 function tickClocks() { taskList.querySelectorAll('[data-expires-at]').forEach((clock) => { clock.textContent = formatTime(Number(clock.dataset.expiresAt) - Date.now()); }); }
 function openTaskDetails(task) {
     document.getElementById('modal-title').textContent = task.title;
@@ -94,13 +94,13 @@ function openTaskDetails(task) {
     if (abortBtn) {
         abortBtn.hidden = !(currentView === 'hosted' && task.status === 'active');
         abortBtn.onclick = async () => {
-            if (!confirm('Abort this ultimatum? The file will be removed and you will lose 15 points.')) return;
+            if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return;
             abortBtn.disabled = true;
             const res = await fetch(`/api/host/tasks/${task.hostToken}/abort`, { method: 'POST' });
             if (!res.ok) {
                 abortBtn.disabled = false;
                 const errData = await res.json().catch(() => ({}));
-                alert(errData.error || 'The ultimatum could not be aborted.');
+                alert(errData.error || 'The challenge could not be aborted.');
                 return;
             }
             closeTaskDetails();
@@ -180,8 +180,8 @@ async function loadDashboard() {
 }
 document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => { currentView = item.dataset.view; document.querySelectorAll('.nav-item').forEach((nav) => nav.classList.toggle('active', nav === item)); render(); }));
 document.getElementById('profile').addEventListener('click', () => { document.getElementById('profile-menu').hidden = !document.getElementById('profile-menu').hidden; });
-document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of The Ultimatum?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
-taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved ultimatum from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this ultimatum? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The ultimatum could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
+document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of Save The File?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
+taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved task from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The challenge could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
 document.getElementById('close-task-modal').addEventListener('click', closeTaskDetails);
 document.getElementById('task-modal').addEventListener('click', (event) => { if (event.target.id === 'task-modal') closeTaskDetails(); });
 document.getElementById('copy-task-link').addEventListener('click', async () => { await navigator.clipboard.writeText(document.getElementById('modal-link').value); document.getElementById('copy-task-link').textContent = 'Copied'; });

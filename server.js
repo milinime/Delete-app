@@ -272,7 +272,7 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
         result.resolutionReason = task.resolution_reason || null;
         result.defusedBy = task.defused_by_username || null;
         result.scoreWinner = isDefused ? (task.defused_by_username || task.host_username) : task.host_username;
-        result.abortedMessage = task.status === 'aborted' ? 'Unable to fetch conditions. The ultimatum was aborted.' : null;
+        result.abortedMessage = task.status === 'aborted' ? 'Unable to fetch conditions. The challenge was aborted.' : null;
         result.downloadedAt = task.downloaded_at || null;
         result.downloadedBy = task.downloaded_by_username || null;
         result.downloadCount = task.download_count || 0;
@@ -741,7 +741,7 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
     const stats = await ensureStats(req.user.id);
     if (stats.deploy_remaining <= 0) {
         fs.rmSync(req.file.path, { force: true });
-        return json(res, 429, { error: 'Your ultimatum quota is cooling down.', cooldownUntil: stats.deploy_cooldown_until });
+        return json(res, 429, { error: 'Your deploy quota is cooling down.', cooldownUntil: stats.deploy_cooldown_until });
     }
     const durationSeconds = Number(req.body.durationSeconds);
     const conditionMode = req.body.conditionMode;
@@ -837,7 +837,7 @@ app.post('/api/host/tasks/:token/defuse', requireUser(async (req, res) => {
 app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
     const task = await taskByToken(req.params.token, 'host_token');
     if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
-    if (task.status !== 'active') return json(res, 409, { error: 'Only active ultimatums can be aborted.' });
+    if (task.status !== 'active') return json(res, 409, { error: 'Only active challenges can be aborted.' });
     const now = Date.now();
     const updated = await mongoDb.collection('tasks').updateOne(
         { id: task.id, status: 'active' },
@@ -851,7 +851,7 @@ app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
             },
         }
     );
-    if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already changed.' });
+    if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already changed.' });
     await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
     await mongoDb.collection('user_stats').updateOne(
         { user_id: req.user.id },
@@ -865,7 +865,7 @@ app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
 app.delete('/api/tasks/:id', requireUser(async (req, res) => {
     const taskId = Number(req.params.id) || req.params.id;
     const task = await mongoDb.collection('tasks').findOne({ $or: [{ id: taskId }, { id: req.params.id }, { id: Number(req.params.id) || 0 }] });
-    if (!task || !['expired', 'defused', 'aborted'].includes(task.status)) return json(res, 409, { error: 'Only resolved ultimatums can be deleted.' });
+    if (!task || !['expired', 'defused', 'aborted'].includes(task.status)) return json(res, 409, { error: 'Only resolved challenges can be deleted.' });
     const recipient = await mongoDb.collection('task_recipients').findOne({ task_id: task.id, user_id: req.user.id });
     if (task.host_user_id !== req.user.id && !recipient) return json(res, 404, { error: 'Task not found.' });
     await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
@@ -922,7 +922,7 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
         if (task.status === 'defused' && task.defused_by_user_id === user.id) {
             return json(res, 200, publicTask(task, requestBaseUrl(req)));
         }
-        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
 
         await mongoDb.collection('task_recipients').updateOne(
             { task_id: task.id, user_id: user.id },
@@ -944,7 +944,7 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
                 },
             }
         );
-        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
 
         await mongoDb.collection('user_stats').updateOne(
             { user_id: user.id },
@@ -969,7 +969,7 @@ app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task || task.game_type !== 'guessthecode') return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
-        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const guess = String(req.body.guess || '');
         if (!/^\d{3}$/.test(guess)) return json(res, 400, { error: 'Enter three digits.' });
         const secret = task.game_secret;
@@ -992,7 +992,7 @@ app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 
                 },
             }
         );
-        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
         await mongoDb.collection('user_stats').updateOne(
             { user_id: user.id },
             { $inc: { score: 15, defusal_cleared: 1 } },
@@ -1081,7 +1081,7 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task || task.game_type !== '2048') return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
-        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const remaining = Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1));
         if (remaining <= 0) return json(res, 409, { error: 'No retries remain.' });
         const nextRemaining = remaining - 1;
@@ -1095,7 +1095,7 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
             { id: task.id, status: 'active', game_attempts_remaining: remaining },
             { $set: { status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '', outcome_awarded: 1 } }
         );
-        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
         await mongoDb.collection('task_recipients').updateOne({ task_id: task.id, user_id: user.id }, { $set: { task_id: task.id, user_id: user.id } }, { upsert: true });
         await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: 20, ultimatums_posed: 1 } }, { upsert: true });
@@ -1113,7 +1113,7 @@ app.post('/api/user/tasks/:token/game/2048/complete', rateLimit('game-2048-compl
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task || task.game_type !== '2048') return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
-        if (task.status !== 'active') return json(res, 409, { error: 'This ultimatum is no longer active.' });
+        if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const proof = req.body?.proof;
         const moves = proof?.moves;
         if (!task.game_seed || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
@@ -1127,7 +1127,7 @@ app.post('/api/user/tasks/:token/game/2048/complete', rateLimit('game-2048-compl
             { id: task.id, status: 'active' },
             { $set: { status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_user_id: user.id, resolution_score: 15 } }
         );
-        if (!updated.modifiedCount) return json(res, 409, { error: 'This ultimatum was already resolved.' });
+        if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
         await mongoDb.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: 15, defusal_cleared: 1 } }, { upsert: true });
         await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: -15 } }, { upsert: true });
         logEvent('GAME_WON', { taskId: task.id, game: task.game_type, userId: user.id, moves: moves.length });

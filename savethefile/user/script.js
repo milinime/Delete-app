@@ -24,12 +24,12 @@ function render(nextTask) {
         document.getElementById('expired-score').textContent = `${task.resolutionScore > 0 ? '+' : ''}${task.resolutionScore}`;
         if (task.status === 'aborted') {
             document.getElementById('closed-title').textContent = t('Unable to fetch conditions.');
-            document.getElementById('closed-copy').textContent = t('The ultimatum was aborted. The file has been removed from the server.');
+            document.getElementById('closed-copy').textContent = t('The challenge was aborted. The file has been removed from the server.');
             document.getElementById('closed-outcome').textContent = t('Aborted');
         }
         if (task.resolutionReason === 'game_attempts_exhausted') {
             document.getElementById('closed-title').textContent = 'No retries left.';
-            document.getElementById('closed-copy').textContent = 'The game was not completed in time. The file has been destroyed and the host wins the ultimatum.';
+            document.getElementById('closed-copy').textContent = 'The game was not completed in time. The file has been destroyed and the countdown expired.';
             document.getElementById('closed-outcome').textContent = 'Game failed';
         }
         return;
