@@ -19,6 +19,14 @@ const feedbackDir = path.resolve(process.env.SAVE_THE_FILE_FEEDBACK_DIR || path.
 const publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
 const rateBuckets = new Map();
 const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md']);
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+    'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'sharklasers.com',
+    'tempmail.com', 'throwawaymail.com', 'yopmail.com', 'trashmail.com',
+    'getairmail.com', 'dispostable.com', 'temp-mail.org', 'fakemailgenerator.com',
+    'mohmal.com', 'nada.ltd', 'burnermail.io', 'generator.email', 'crazymailing.com',
+    'armyspy.com', 'cuvox.de', 'dayrep.com', 'fleckens.hu', 'gustr.com', 'jourrapide.com',
+    'rhyta.com', 'superrito.com', 'teleworm.us', 'tinemail.com'
+]);
 
 const upload = multer({
     dest: privateDir,
@@ -433,16 +441,80 @@ function publicTaskList(tasksList, baseUrl) {
 app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
+        if (req.body.hp_check || req.body.website_trap || req.body.hp_field) {
+            return json(res, 200, { message: 'Verification code sent.' });
+        }
+
         const email = String(req.body.email || '').trim().toLowerCase();
-        if (!/^\S+@\S+\.\S+$/.test(email)) return json(res, 400, { error: 'Enter a valid email address.' });
-        const verificationCode = crypto.randomInt(100000, 1000000).toString();
+        if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 100) {
+            return json(res, 400, { error: 'Enter a valid email address.' });
+        }
+
+        const emailDomain = email.split('@')[1];
+        if (DISPOSABLE_EMAIL_DOMAINS.has(emailDomain)) {
+            return json(res, 400, { error: 'Temporary or disposable email addresses are not permitted.' });
+        }
+
+        const existingCode = await mongoDb.collection('verification_codes').findOne({ email });
+        if (existingCode && existingCode.last_sent_at && (Date.now() - existingCode.last_sent_at < 60 * 1000)) {
+            const secondsLeft = Math.ceil((60 * 1000 - (Date.now() - existingCode.last_sent_at)) / 1000);
+            return json(res, 429, {
+                error: `Please wait ${secondsLeft}s before requesting another verification code.`,
+                cooldownSeconds: secondsLeft,
+            });
+        }
+
+        let sentViaSupabase = false;
+        if (supabase) {
+            try {
+                const { error } = await supabase.auth.signInWithOtp({
+                    email,
+                    options: {
+                        shouldCreateUser: true,
+                    },
+                });
+                if (error) {
+                    console.error('Supabase signInWithOtp error:', error.message);
+                    logEvent('SUPABASE_OTP_ERROR', { email, error: error.message });
+                    return json(res, 400, { error: error.message || 'Could not dispatch verification email.' });
+                }
+                sentViaSupabase = true;
+            } catch (sbErr) {
+                console.error('Supabase dispatch exception:', sbErr.message);
+                logEvent('SUPABASE_DISPATCH_EXCEPTION', { email, error: sbErr.message });
+                if (process.env.NODE_ENV === 'production') {
+                    return json(res, 503, { error: 'Could not contact verification service. Please try again shortly.' });
+                }
+            }
+        }
+
+        const localCode = (!sentViaSupabase || process.env.NODE_ENV !== 'production')
+            ? crypto.randomInt(100000, 1000000).toString()
+            : null;
+
         await mongoDb.collection('verification_codes').updateOne(
             { email },
-            { $set: { email, code: verificationCode, expires_at: Date.now() + 15 * 60 * 1000, attempts: 0 } },
+            {
+                $set: {
+                    email,
+                    code: localCode,
+                    method: sentViaSupabase ? 'supabase' : 'local',
+                    expires_at: Date.now() + 15 * 60 * 1000,
+                    last_sent_at: Date.now(),
+                    attempts: 0,
+                    verified: false,
+                },
+            },
             { upsert: true }
         );
-        if (process.env.NODE_ENV !== 'production') return json(res, 200, { email, message: 'Verification code generated for local development.', verificationCode });
-        return json(res, 503, { error: 'Email verification is not configured on this server.' });
+
+        return json(res, 200, {
+            email,
+            message: sentViaSupabase
+                ? 'Verification code dispatched to your mailbox.'
+                : 'Verification code generated for local development.',
+            ...(localCode && process.env.NODE_ENV !== 'production' ? { verificationCode: localCode } : {}),
+        });
     } catch (error) {
         console.error('request-code error:', error);
         logEvent('AUTH_REQUEST_CODE_ERROR', { error: error.message });
@@ -455,10 +527,68 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
         await dbReady;
         const email = String(req.body.email || '').trim().toLowerCase();
         const code = String(req.body.code || '').trim();
-        const record = await mongoDb.collection('verification_codes').findOne({ email, expires_at: { $gt: Date.now() }, attempts: { $lt: 5 } });
+        if (!email || !code) return json(res, 400, { error: 'Enter your email and the 6-digit verification code.' });
+
+        const record = await mongoDb.collection('verification_codes').findOne({
+            email,
+            expires_at: { $gt: Date.now() },
+        });
+
+        if (!record) {
+            return json(res, 400, { error: 'No active verification code found for this email, or it has expired.' });
+        }
+
+        if (record.attempts >= 5) {
+            return json(res, 429, { error: 'Too many incorrect attempts. Please request a new verification code.' });
+        }
+
         await mongoDb.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
-        if (!record || record.code !== code) return json(res, 400, { error: 'That verification code is invalid or expired.' });
-        return json(res, 200, { verified: true, email });
+
+        let verified = false;
+        if (supabase && record.method === 'supabase') {
+            const { error } = await supabase.auth.verifyOtp({
+                email,
+                token: code,
+                type: 'email',
+            });
+            if (error) {
+                logEvent('SUPABASE_VERIFY_FAIL', { email, error: error.message });
+                return json(res, 400, { error: error.message || 'That verification code is invalid or expired.' });
+            }
+            verified = true;
+        } else if (record.code && record.code === code) {
+            verified = true;
+        }
+
+        if (!verified) {
+            return json(res, 400, { error: 'That verification code is invalid or expired.' });
+        }
+
+        await mongoDb.collection('verification_codes').updateOne(
+            { email },
+            { $set: { verified: true, verified_at: Date.now() } }
+        );
+
+        const existingUser = await mongoDb.collection('users').findOne({ email });
+        let loggedIn = false;
+        if (existingUser && req.body.loginDirect) {
+            const sessionToken = token();
+            await mongoDb.collection('sessions').insertOne({
+                token: sessionToken,
+                user_id: existingUser.id,
+                expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
+            });
+            setSession(res, sessionToken);
+            loggedIn = true;
+        }
+
+        return json(res, 200, {
+            verified: true,
+            email,
+            isExistingUser: Boolean(existingUser),
+            loggedIn,
+            user: existingUser ? userProfile(existingUser) : null,
+        });
     } catch (error) {
         console.error('verify-code error:', error);
         logEvent('AUTH_VERIFY_CODE_ERROR', { error: error.message });
@@ -472,9 +602,14 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
         const email = String(req.body.email || '').trim().toLowerCase();
         const username = String(req.body.username || '').trim();
         const password = String(req.body.password || '');
-        const code = String(req.body.code || '').trim();
-        const verification = await mongoDb.collection('verification_codes').findOne({ email, code, expires_at: { $gt: Date.now() } });
-        if (!verification || !/^\w{3,24}$/.test(username) || password.length < 8) return json(res, 400, { error: 'Verify your email, then choose a username and an 8+ character password.' });
+        const verification = await mongoDb.collection('verification_codes').findOne({
+            email,
+            verified: true,
+            expires_at: { $gt: Date.now() },
+        });
+        if (!verification || !/^\w{3,24}$/.test(username) || password.length < 8) {
+            return json(res, 400, { error: 'Verify your email, then choose a username and an 8+ character password.' });
+        }
         const pfpData = req.body.pfpData ? String(req.body.pfpData) : null;
         if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) return json(res, 400, { error: 'Profile image is invalid or too large.' });
         if (!(await isCleanText(username))) return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });

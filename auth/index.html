@@ -11,9 +11,84 @@
         <a class="brand" href="/">SAVE<span>THE</span>FILE</a>
         <section class="auth-card">
             <p class="eyebrow">Identity checkpoint</p>
-            <div class="tabs"><button class="tab active" data-view="login">Log in</button><button class="tab" data-view="register">Create account</button></div>
-            <form id="login-form" class="auth-form"><h1>Welcome back.</h1><p class="muted">Your active files are waiting.</p><label>Username or email<input name="login" required autocomplete="username"></label><label>Password<input name="password" type="password" required autocomplete="current-password"></label><button class="button" type="submit">Enter the console</button></form>
-            <form id="register-form" class="auth-form" hidden><h1>Make an identity.</h1><p class="muted">The code is delivered locally for now.</p><div class="form-step active" data-register-step="1"><label>Email address<input id="email" type="email" required></label><button id="send-code" class="button" type="button">Send verification code</button></div><div class="form-step" data-register-step="2"><label>Verification code<input id="code" inputmode="numeric" placeholder="00000" required></label><button id="verify-code" class="button" type="button">Verify email</button></div><div class="form-step" data-register-step="3"><label>Username<input id="username" pattern="[A-Za-z0-9_]{3,24}" required></label><label>Password<input id="password" type="password" minlength="8" required></label><label>Profile picture <span class="optional">optional</span><input id="pfp" type="file" accept="image/*"></label><button class="button" type="submit">Create my account</button></div></form>
+            <div class="tabs">
+                <button class="tab active" data-view="login">Log in</button>
+                <button class="tab" data-view="register">Create account</button>
+                <button class="tab" data-view="verify">Verify code</button>
+            </div>
+
+            <form id="login-form" class="auth-form">
+                <h1>Welcome back.</h1>
+                <p class="muted">Your active files are waiting.</p>
+                <label>Username or email
+                    <input name="login" required autocomplete="username" placeholder="agent or user@domain.com">
+                </label>
+                <label>Password
+                    <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+                </label>
+                <button class="button" type="submit">Enter the console</button>
+                <a id="switch-to-verify" class="alt-link" href="#">Sign in with email verification code instead →</a>
+            </form>
+
+            <form id="register-form" class="auth-form" hidden>
+                <h1>Make an identity.</h1>
+                <p class="muted">A real-time verification code is delivered directly to your mailbox.</p>
+                <input type="text" name="hp_field" id="hp-register" class="hp-trap" tabindex="-1" autocomplete="off">
+
+                <div class="form-step active" data-register-step="1">
+                    <label>Email address
+                        <input id="email" type="email" required placeholder="name@domain.com" autocomplete="email">
+                    </label>
+                    <button id="send-code" class="button" type="button">Send verification code</button>
+                </div>
+
+                <div class="form-step" data-register-step="2">
+                    <label>Verification code
+                        <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="8" placeholder="000000" required autocomplete="one-time-code">
+                    </label>
+                    <div class="button-row">
+                        <button id="verify-code" class="button" type="button">Verify email</button>
+                        <button id="resend-code" class="button secondary" type="button" disabled>Resend code in <span id="reg-cooldown">60</span>s</button>
+                    </div>
+                </div>
+
+                <div class="form-step" data-register-step="3">
+                    <label>Username
+                        <input id="username" pattern="[A-Za-z0-9_]{3,24}" placeholder="3-24 characters, letters/numbers" required autocomplete="username">
+                    </label>
+                    <label>Password
+                        <input id="password" type="password" minlength="8" placeholder="At least 8 characters" required autocomplete="new-password">
+                    </label>
+                    <label>Profile picture <span class="optional">optional</span>
+                        <input id="pfp" type="file" accept="image/png,image/jpeg,image/webp">
+                    </label>
+                    <button class="button" type="submit">Create my account</button>
+                </div>
+            </form>
+
+            <form id="verify-form" class="auth-form" hidden>
+                <h1>Real-time code.</h1>
+                <p class="muted">Receive an instant verification code to your mailbox to verify or enter.</p>
+                <input type="text" name="hp_field" id="hp-verify" class="hp-trap" tabindex="-1" autocomplete="off">
+
+                <div id="v-step-1">
+                    <label>Email address
+                        <input id="verify-email" type="email" required placeholder="name@domain.com" autocomplete="email">
+                    </label>
+                    <button id="v-send-code" class="button" type="button">Send code to email</button>
+                </div>
+
+                <div id="v-step-2" hidden>
+                    <label>Verification code
+                        <input id="verify-code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="8" placeholder="000000" autocomplete="one-time-code">
+                    </label>
+                    <div class="button-row">
+                        <button id="v-confirm-btn" class="button" type="button">Verify & Enter</button>
+                        <button id="v-resend-btn" class="button secondary" type="button" disabled>Resend in <span id="v-cooldown">60</span>s</button>
+                    </div>
+                </div>
+            </form>
+
             <p id="auth-message" class="message"></p>
         </section>
     </main>
