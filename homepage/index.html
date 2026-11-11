@@ -1,7 +1,216 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Save The File | Dashboard</title><link rel="stylesheet" href="style.css"></head>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Save The File | Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
 <body>
-<aside class="rail"><a class="brand" href="/">SAVE<span>THE</span>FILE</a><nav><button class="nav-item active" data-view="awaiting"><b>Awaiting files <strong id="awaiting-count">0</strong></b><span>Tasks waiting for you</span></button><button class="nav-item" data-view="hosted"><b>Deployed files <strong id="hosted-count">0</strong></b><span>Your deployed clocks</span></button><a class="nav-item tool-link" href="/filedestroyer/"><b>File destroyer <span class="arrow">↗</span></b><span>Erase a local file</span></a></nav><div id="profile-menu" class="profile-menu" hidden><a href="/profile/">Review profile</a><button id="logout">Log out</button></div><button id="profile" class="profile"><span id="avatar" class="avatar">?</span><span><b id="username">Guest</b><small>Account</small></span><i>···</i></button></aside>
-<main class="main"><header class="topbar"><div><p class="eyebrow">Control room / <span id="view-label">awaiting files</span></p><h1 id="page-title">Keep an eye on the clock.</h1></div><div class="top-actions"><div class="stats"><span>Score <b id="score">0</b></span><span>DST <b id="dst-count">15</b></span><span>Deploy <b id="deploy-count">10</b></span><span>Cleared <b id="defusal-count">0</b></span><span>Late <b id="failed-count">0</b></span></div><a class="button launch" href="/savethefile/host/">Deploy a file <span>↗</span></a></div></header><section id="auth-wall" class="empty" hidden><h2>Your console is locked.</h2><p>Log in to see your active files and countdowns.</p><a class="button" href="/auth/">Log in or create an account</a></section><section id="dashboard" hidden><div id="task-list" class="task-list"></div><div id="empty-state" class="empty" hidden><span class="empty-mark">+</span><h2>Nothing is waiting here.</h2><p>Deploy a file or open a recipient link to begin.</p><a class="button" href="/savethefile/host/">Deploy a file</a></div></section><div id="task-modal" class="task-modal" hidden><div class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button id="close-task-modal" class="modal-close" type="button" aria-label="Close">×</button><p class="eyebrow">Challenge details</p><h2 id="modal-title"></h2><div class="modal-details"><span>File <b id="modal-file"></b></span><span>Status <b id="modal-status"></b></span><span>Condition <b id="modal-condition"></b></span><span id="modal-solution-row" hidden>Combination lock solution <b id="modal-solution"></b></span><span>Share link <input id="modal-link" readonly></span></div><div class="modal-actions"><button id="copy-task-link" class="button" type="button">Copy link</button><a id="open-task-link" class="button secondary" href="#" target="_blank" rel="noopener">Open link</a><button id="modal-defuse-btn" class="button secondary" type="button" hidden>Defuse the file</button><button id="modal-abort-btn" class="button danger abort-task" type="button" hidden>Abort challenge</button></div></div></div></main><script src="script.js"></script>
-</body></html>
+<aside class="rail">
+    <a class="brand" href="/">SAVE<span>THE</span>FILE</a>
+    <nav>
+        <button class="nav-item active" data-view="awaiting"><b>Awaiting files <strong id="awaiting-count">0</strong></b><span>Tasks waiting for you</span></button>
+        <button class="nav-item" data-view="hosted"><b>Deployed files <strong id="hosted-count">0</strong></b><span>Your deployed clocks</span></button>
+        <a class="nav-item tool-link" href="/filedestroyer/"><b>File destroyer <span class="arrow">↗</span></b><span>Erase a local file</span></a>
+    </nav>
+    <div id="profile-menu" class="profile-menu" hidden>
+        <a href="/profile/">Review profile</a>
+        <button id="logout">Log out</button>
+    </div>
+    <button id="profile" class="profile">
+        <span id="avatar" class="avatar">?</span>
+        <span><b id="username">Guest</b><small>Account</small></span>
+        <i>···</i>
+    </button>
+</aside>
+
+<main class="main">
+    <header class="topbar">
+        <div>
+            <p class="eyebrow">Control room / <span id="view-label">awaiting files</span></p>
+            <h1 id="page-title">Keep an eye on the clock.</h1>
+        </div>
+        <div class="top-actions">
+            <div class="stats">
+                <span>Score <b id="score">0</b></span>
+                <span>DST <b id="dst-count">15</b></span>
+                <span>Deploy <b id="deploy-count">10</b></span>
+                <span>Cleared <b id="defusal-count">0</b></span>
+                <span>Late <b id="failed-count">0</b></span>
+            </div>
+            <a class="button launch" href="/savethefile/host/">Deploy a file <span>↗</span></a>
+        </div>
+    </header>
+
+    <!-- Guest Showcase Onboarding Carousel (Shown when not logged in) -->
+    <section id="auth-wall" class="guest-showcase" hidden>
+        <div class="showcase-card">
+            <div class="carousel-viewport">
+                <div class="carousel-track" id="carousel-track">
+                    
+                    <!-- Slide 1: Welcome -->
+                    <div class="carousel-slide active" data-slide="0">
+                        <div class="slide-visual">
+                            <svg viewBox="0 0 320 220" class="showcase-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="160" cy="110" r="85" stroke="#343936" stroke-width="2" stroke-dasharray="6 6"/>
+                                <circle cx="160" cy="110" r="70" stroke="#d8ff55" stroke-width="2" opacity="0.8"/>
+                                <rect x="125" y="85" width="70" height="60" rx="6" fill="#111413" stroke="#d8ff55" stroke-width="2"/>
+                                <path d="M140 85V70C140 58.95 148.95 50 160 50C171.05 50 180 58.95 180 70V85" stroke="#d8ff55" stroke-width="3" stroke-linecap="round"/>
+                                <circle cx="160" cy="110" r="6" fill="#d8ff55"/>
+                                <path d="M160 116V126" stroke="#d8ff55" stroke-width="2" stroke-linecap="round"/>
+                                <path d="M70 110H95M225 110H250" stroke="#343936" stroke-width="2"/>
+                                <text x="160" y="195" fill="#a7a9a3" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle" letter-spacing="2">CLASSIFIED DEAD-DROP</text>
+                            </svg>
+                        </div>
+                        <div class="slide-content">
+                            <span class="slide-eyebrow">Welcome to Save The File</span>
+                            <h2>Files with a pulse. And a deadline.</h2>
+                            <p class="slide-text">An encrypted dead-drop where files live on a strictly enforced server countdown. Complete the challenge in time to defuse the file, or watch it disappear permanently.</p>
+                        </div>
+                    </div>
+
+                    <!-- Slide 2: Set The Challenge -->
+                    <div class="carousel-slide" data-slide="1">
+                        <div class="slide-visual">
+                            <svg viewBox="0 0 320 220" class="showcase-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="40" y="55" width="240" height="110" rx="4" fill="#111413" stroke="#343936" stroke-width="2"/>
+                                <!-- 3 combination dials -->
+                                <rect x="65" y="80" width="50" height="60" rx="4" fill="#161b18" stroke="#d8ff55" stroke-width="2"/>
+                                <text x="90" y="120" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="28" font-weight="bold" text-anchor="middle">5</text>
+                                <rect x="135" y="80" width="50" height="60" rx="4" fill="#161b18" stroke="#d8ff55" stroke-width="2"/>
+                                <text x="160" y="120" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="28" font-weight="bold" text-anchor="middle">8</text>
+                                <rect x="205" y="80" width="50" height="60" rx="4" fill="#161b18" stroke="#d8ff55" stroke-width="2"/>
+                                <text x="230" y="120" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="28" font-weight="bold" text-anchor="middle">2</text>
+                                <path d="M65 70H255" stroke="#343936" stroke-width="1.5"/>
+                                <text x="160" y="42" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle" letter-spacing="2">01 // SELECT PUZZLE CONDITION</text>
+                            </svg>
+                        </div>
+                        <div class="slide-content">
+                            <span class="slide-eyebrow">01 / Choose your terms</span>
+                            <h2>Lock your payload behind a puzzle.</h2>
+                            <p class="slide-text">Upload any file—it is encrypted before storage. Challenge your recipient to crack a 3-digit combination lock, survive 2048 tile limits, or fulfill custom conditions before deploying.</p>
+                        </div>
+                    </div>
+
+                    <!-- Slide 3: Server Clock -->
+                    <div class="carousel-slide" data-slide="2">
+                        <div class="slide-visual">
+                            <svg viewBox="0 0 320 220" class="showcase-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="50" y="60" width="220" height="100" rx="6" fill="#111413" stroke="#ff6b57" stroke-width="2"/>
+                                <circle cx="75" cy="80" r="5" fill="#ff6b57"/>
+                                <circle cx="95" cy="80" r="5" fill="#343936"/>
+                                <circle cx="115" cy="80" r="5" fill="#343936"/>
+                                <text x="160" y="130" fill="#ff6b57" font-family="'DM Mono', monospace" font-size="34" font-weight="bold" text-anchor="middle" letter-spacing="4">04:59</text>
+                                <path d="M50 145H270" stroke="#343936" stroke-width="1"/>
+                                <text x="160" y="185" fill="#a7a9a3" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle" letter-spacing="2">SERVER-AUTHORITATIVE TICKER</text>
+                            </svg>
+                        </div>
+                        <div class="slide-content">
+                            <span class="slide-eyebrow">02 / Pass the deadline</span>
+                            <h2>No pauses. No tab escapes.</h2>
+                            <p class="slide-text">The recipient gets a secure link with a ticking clock controlled directly by the server. Closing the window, refreshing, or putting the phone to sleep will not slow the timer down.</p>
+                        </div>
+                    </div>
+
+                    <!-- Slide 4: Defusal or Oblivion -->
+                    <div class="carousel-slide" data-slide="3">
+                        <div class="slide-visual">
+                            <svg viewBox="0 0 320 220" class="showcase-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <!-- Left: Defused -->
+                                <rect x="40" y="60" width="110" height="100" rx="4" fill="#111413" stroke="#d8ff55" stroke-width="1.5"/>
+                                <path d="M95 90V80C95 74.48 99.48 70 105 70" stroke="#d8ff55" stroke-width="2"/>
+                                <circle cx="95" cy="105" r="14" stroke="#d8ff55" stroke-width="2"/>
+                                <text x="95" y="145" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle">DEFUSED</text>
+                                <!-- Divider -->
+                                <line x1="160" y1="50" x2="160" y2="170" stroke="#343936" stroke-width="2" stroke-dasharray="4 4"/>
+                                <!-- Right: Destroyed -->
+                                <rect x="170" y="60" width="110" height="100" rx="4" fill="#111413" stroke="#ff6b57" stroke-width="1.5"/>
+                                <path d="M210 85L240 115M240 85L210 115" stroke="#ff6b57" stroke-width="2.5" stroke-linecap="round"/>
+                                <text x="225" y="145" fill="#ff6b57" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle">ZEROED</text>
+                            </svg>
+                        </div>
+                        <div class="slide-content">
+                            <span class="slide-eyebrow">03 / Defusal or Oblivion</span>
+                            <h2>The recipient wins, or the clock does.</h2>
+                            <p class="slide-text">If the recipient solves the challenge before zero, the encrypted file is decrypted and unlocked. If time runs out, the server shreds the keys and permanently zeroes out the file.</p>
+                        </div>
+                    </div>
+
+                    <!-- Slide 5: Ready For Your First Try? -->
+                    <div class="carousel-slide" data-slide="4">
+                        <div class="slide-visual">
+                            <svg viewBox="0 0 320 220" class="showcase-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle cx="160" cy="110" r="75" stroke="#d8ff55" stroke-width="2" stroke-dasharray="8 8"/>
+                                <circle cx="160" cy="110" r="50" stroke="#343936" stroke-width="1.5"/>
+                                <circle cx="160" cy="110" r="25" stroke="#d8ff55" stroke-width="1.5"/>
+                                <line x1="160" y1="35" x2="160" y2="185" stroke="#343936" stroke-width="1"/>
+                                <line x1="85" y1="110" x2="235" y2="110" stroke="#343936" stroke-width="1"/>
+                                <circle cx="178" cy="92" r="5" fill="#d8ff55"/>
+                                <text x="160" y="200" fill="#d8ff55" font-family="'DM Mono', monospace" font-size="10" text-anchor="middle" letter-spacing="2">SUBMARINE ASSET DETECTED</text>
+                            </svg>
+                        </div>
+                        <div class="slide-content cta-slide">
+                            <span class="slide-eyebrow alert-eyebrow">Live Trial Protocol</span>
+                            <h2>Ready for your first try?</h2>
+                            <p class="slide-text">The Main Server has just locked a classified submarine asset behind a 5-minute countdown. Crack the 3-digit combination before time runs out!</p>
+                            <div class="slide-actions">
+                                <button id="start-trial-btn" class="button launch pulse-button" type="button">Take the Trial Challenge ⚡</button>
+                                <a href="/auth/" class="alt-link">Already an operative? Log in to your console →</a>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Controls: Arrows & Navigation -->
+            <div class="carousel-controls">
+                <button id="carousel-prev" class="carousel-arrow" type="button" aria-label="Previous slide">‹</button>
+                <div class="carousel-dots" id="carousel-dots">
+                    <button class="dot active" data-index="0" aria-label="Slide 1"></button>
+                    <button class="dot" data-index="1" aria-label="Slide 2"></button>
+                    <button class="dot" data-index="2" aria-label="Slide 3"></button>
+                    <button class="dot" data-index="3" aria-label="Slide 4"></button>
+                    <button class="dot" data-index="4" aria-label="Slide 5"></button>
+                </div>
+                <button id="carousel-next" class="carousel-arrow" type="button" aria-label="Next slide">›</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Regular Dashboard Section (Shown when logged in) -->
+    <section id="dashboard" hidden>
+        <div id="task-list" class="task-list"></div>
+        <div id="empty-state" class="empty" hidden>
+            <span class="empty-mark">+</span>
+            <h2>Nothing is waiting here.</h2>
+            <p>Deploy a file or open a recipient link to begin.</p>
+            <a class="button" href="/savethefile/host/">Deploy a file</a>
+        </div>
+    </section>
+
+    <div id="task-modal" class="task-modal" hidden>
+        <div class="task-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <button id="close-task-modal" class="modal-close" type="button" aria-label="Close">×</button>
+            <p class="eyebrow">Challenge details</p>
+            <h2 id="modal-title"></h2>
+            <div class="modal-details">
+                <span>File <b id="modal-file"></b></span>
+                <span>Status <b id="modal-status"></b></span>
+                <span>Condition <b id="modal-condition"></b></span>
+                <span id="modal-solution-row" hidden>Combination lock solution <b id="modal-solution"></b></span>
+                <span>Share link <input id="modal-link" readonly></span>
+            </div>
+            <div class="modal-actions">
+                <button id="copy-task-link" class="button" type="button">Copy link</button>
+                <a id="open-task-link" class="button secondary" href="#" target="_blank" rel="noopener">Open link</a>
+                <button id="modal-defuse-btn" class="button secondary" type="button" hidden>Defuse the file</button>
+                <button id="modal-abort-btn" class="button danger abort-task" type="button" hidden>Abort challenge</button>
+            </div>
+        </div>
+    </div>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

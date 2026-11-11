@@ -217,4 +217,75 @@ function createSettings() {
     });
 }
 createSettings();
+
+// Guest Onboarding Showcase Carousel Controller
+let currentSlideIndex = 0;
+const slides = document.querySelectorAll('.carousel-slide');
+const dots = document.querySelectorAll('.carousel-dots .dot');
+const prevBtn = document.getElementById('carousel-prev');
+const nextBtn = document.getElementById('carousel-next');
+
+function showSlide(index) {
+    if (!slides.length) return;
+    currentSlideIndex = (index + slides.length) % slides.length;
+    slides.forEach((slide, idx) => {
+        slide.classList.toggle('active', idx === currentSlideIndex);
+    });
+    dots.forEach((dot, idx) => {
+        dot.classList.toggle('active', idx === currentSlideIndex);
+    });
+}
+
+if (prevBtn && nextBtn) {
+    prevBtn.addEventListener('click', () => showSlide(currentSlideIndex - 1));
+    nextBtn.addEventListener('click', () => showSlide(currentSlideIndex + 1));
+    dots.forEach((dot) => {
+        dot.addEventListener('click', () => {
+            const idx = Number(dot.dataset.index);
+            if (!isNaN(idx)) showSlide(idx);
+        });
+    });
+
+    // Keyboard arrow keys navigation
+    window.addEventListener('keydown', (e) => {
+        if (!authWall.hidden) {
+            if (e.key === 'ArrowLeft') showSlide(currentSlideIndex - 1);
+            if (e.key === 'ArrowRight') showSlide(currentSlideIndex + 1);
+        }
+    });
+
+    // Mobile touch swipe
+    let touchStartX = 0;
+    const track = document.getElementById('carousel-track');
+    if (track) {
+        track.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+        track.addEventListener('touchend', (e) => {
+            const touchEndX = e.changedTouches[0].screenX;
+            if (touchStartX - touchEndX > 45) showSlide(currentSlideIndex + 1);
+            if (touchEndX - touchStartX > 45) showSlide(currentSlideIndex - 1);
+        }, { passive: true });
+    }
+}
+
+// Start Trial Protocol Action
+const startTrialBtn = document.getElementById('start-trial-btn');
+if (startTrialBtn) {
+    startTrialBtn.addEventListener('click', async () => {
+        startTrialBtn.disabled = true;
+        startTrialBtn.textContent = 'Initiating protocol...';
+        try {
+            const res = await fetch('/api/trial/start', { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not start trial.');
+            location.replace(`/trial/?token=${encodeURIComponent(data.token)}`);
+        } catch (err) {
+            alert(err.message || 'Trial protocol unavailable. Please try again.');
+            startTrialBtn.disabled = false;
+            startTrialBtn.textContent = 'Take the Trial Challenge ⚡';
+        }
+    });
+}
+
 loadDashboard(); setInterval(tickClocks, 250); setInterval(loadDashboard, 5000);

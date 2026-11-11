@@ -18,7 +18,7 @@ const logFile = path.resolve(process.env.SAVE_THE_FILE_LOG_FILE || path.join(roo
 const feedbackDir = path.resolve(process.env.SAVE_THE_FILE_FEEDBACK_DIR || path.join(rootDir, 'feedback'));
 const publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
 const rateBuckets = new Map();
-const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md']);
+const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md', 'Spongebobhome.jpg']);
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
     'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'sharklasers.com',
     'tempmail.com', 'throwawaymail.com', 'yopmail.com', 'trashmail.com',
@@ -114,6 +114,20 @@ app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader(
+        'Content-Security-Policy',
+        [
+            "default-src 'self'",
+            "script-src 'self' 'unsafe-inline'",   // inline scripts used by locale/connection injection
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+            "font-src 'self' https://fonts.gstatic.com",
+            "img-src 'self' data: blob:",
+            "connect-src 'self'",
+            "frame-ancestors 'self'",
+            "base-uri 'self'",
+            "form-action 'self'",
+        ].join('; ')
+    );
     next();
 });
 
@@ -348,12 +362,12 @@ function requireUser(handler) {
 
 function setSession(res, sessionToken) {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=604800`);
+    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=604800`);
 }
 
 function clearSession(res) {
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `session=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`);
+    res.setHeader('Set-Cookie', `session=; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=0`);
 }
 
 function userProfile(user) {
@@ -1197,6 +1211,216 @@ app.post('/api/user/destroy', requireUser(async (req, res) => {
     );
     return json(res, 200, { dstRemaining: remaining, score: stats.score + 1 });
 }));
+
+// ==================== TRIAL MISSION ENGINE ====================
+// Trials are persisted in MongoDB (collection: trials) with a TTL index on purgeAt.
+// In-memory cache is used only as a write-through layer for sub-millisecond reads
+// within the same process lifetime; on restart, the DB is authoritative.
+const trialCache = new Map();
+
+async function ensureTrialIndexes() {
+    try {
+        await mongoDb.collection('trials').createIndex(
+            { purgeAt: 1 },
+            { expireAfterSeconds: 0, name: 'trials_purge_ttl' }
+        );
+        await mongoDb.collection('trials').createIndex({ token: 1 }, { unique: true, name: 'trials_token_unique' });
+    } catch (err) {
+        logEvent('TRIAL_INDEX_WARN', { error: err.message });
+    }
+}
+
+dbReady.then(ensureTrialIndexes).catch(() => {});
+
+async function getTrial(tokenStr) {
+    if (trialCache.has(tokenStr)) return trialCache.get(tokenStr);
+    const doc = await mongoDb.collection('trials').findOne({ token: tokenStr }, { projection: { _id: 0 } });
+    if (doc) trialCache.set(tokenStr, doc);
+    return doc || null;
+}
+
+async function saveTrial(trial) {
+    trialCache.set(trial.token, trial);
+    await mongoDb.collection('trials').replaceOne({ token: trial.token }, trial, { upsert: true });
+}
+
+// Keep cache tidy (entries expire naturally in DB via TTL, we mirror that in cache)
+setInterval(() => {
+    const now = Date.now();
+    for (const [t, trial] of trialCache.entries()) {
+        if (now >= trial.purgeAt) trialCache.delete(t);
+    }
+}, 15000);
+
+app.post('/api/trial/start', rateLimit('trial-start', 15, 15 * 60 * 1000), async (req, res) => {
+    try {
+        const trialToken = crypto.randomBytes(16).toString('hex');
+        const digit1 = crypto.randomInt(0, 10);
+        const digit2 = crypto.randomInt(0, 10);
+        const digit3 = crypto.randomInt(0, 10);
+        const secret = `${digit1}${digit2}${digit3}`;
+        const now = Date.now();
+        const durationMs = 5 * 60 * 1000;
+        const purgeAt = new Date(now + 10 * 60 * 1000); // Date so MongoDB TTL works
+
+        const trial = {
+            token: trialToken,
+            host: 'Main Server',
+            title: 'Protocol: Submarine Asset',
+            filename: 'Spongebobhome.jpg',
+            secret,
+            status: 'active',
+            createdAt: now,
+            expiresAt: now + durationMs,
+            purgeAt,
+            hint: 'Three secret digits protect the submarine home. Analyze the server clues carefully.',
+            attempts: [],
+            defusedAt: null,
+        };
+
+        await saveTrial(trial);
+        logEvent('TRIAL_STARTED', { token: trialToken, expiresAt: trial.expiresAt });
+
+        return json(res, 200, {
+            token: trialToken,
+            title: trial.title,
+            host: trial.host,
+            filename: trial.filename,
+            remainingMs: durationMs,
+            expiresAt: trial.expiresAt,
+            purgeAt: purgeAt.getTime(),
+        });
+    } catch (err) {
+        console.error('trial start error:', err);
+        return json(res, 500, { error: 'Could not initialize trial protocol.' });
+    }
+});
+
+app.get('/api/trial/:token', async (req, res) => {
+    const trial = await getTrial(req.params.token);
+    if (!trial || Date.now() >= new Date(trial.purgeAt).getTime()) {
+        return json(res, 404, { error: 'This trial task has expired and has been permanently purged.' });
+    }
+
+    const now = Date.now();
+    const TRIAL_GRACE_MS = 2500;
+    if (trial.status === 'active' && now >= trial.expiresAt + TRIAL_GRACE_MS) {
+        trial.status = 'expired';
+        await saveTrial(trial);
+    }
+
+    return json(res, 200, {
+        token: trial.token,
+        title: trial.title,
+        host: trial.host,
+        filename: trial.filename,
+        status: trial.status,
+        remainingMs: Math.max(0, trial.expiresAt - now),
+        expiresAt: trial.expiresAt,
+        purgeAt: new Date(trial.purgeAt).getTime(),
+        hint: trial.hint,
+        gameType: 'guessthecode',
+        defusedAt: trial.defusedAt,
+    });
+});
+
+app.get('/api/trial/:token/config', async (req, res) => {
+    const trial = await getTrial(req.params.token);
+    if (!trial || Date.now() >= new Date(trial.purgeAt).getTime()) {
+        return json(res, 404, { error: 'This trial task has expired and has been permanently purged.' });
+    }
+
+    const secret = trial.secret;
+    const clueGuesses = [
+        `${secret[0]}${(Number(secret[1]) + 1) % 10}${(Number(secret[2]) + 2) % 10}`,
+        `${(Number(secret[0]) + 3) % 10}${secret[1]}${(Number(secret[2]) + 4) % 10}`,
+        `${(Number(secret[0]) + 5) % 10}${(Number(secret[1]) + 6) % 10}${secret[2]}`,
+        `${(Number(secret[0]) + 7) % 10}${(Number(secret[1]) + 8) % 10}${(Number(secret[2]) + 9) % 10}`,
+        '999',
+    ];
+    const clues = clueGuesses.map((guess) => {
+        const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
+        const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
+        return { guess, exact, misplaced: shared - exact };
+    });
+
+    return json(res, 200, {
+        game: 'guessthecode',
+        hint: trial.hint,
+        clues,
+        attempts: trial.attempts,
+    });
+});
+
+app.post('/api/trial/:token/guess', rateLimit('trial-guess', 60, 15 * 60 * 1000), async (req, res) => {
+    const trial = await getTrial(req.params.token);
+    if (!trial || Date.now() >= new Date(trial.purgeAt).getTime()) {
+        return json(res, 404, { error: 'This trial task has expired and has been permanently purged.' });
+    }
+
+    const now = Date.now();
+    const TRIAL_GRACE_MS = 2500;
+    if (now >= trial.expiresAt + TRIAL_GRACE_MS) {
+        trial.status = 'expired';
+        await saveTrial(trial);
+        return json(res, 409, { error: 'Time expired. The file was lost.' });
+    }
+    if (trial.status !== 'active') {
+        return json(res, 409, { error: 'This trial is no longer active.' });
+    }
+
+    const guess = String(req.body.guess || '').trim();
+    if (!/^\d{3}$/.test(guess)) {
+        return json(res, 400, { error: 'Enter three digits.' });
+    }
+
+    const secret = trial.secret;
+    const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
+    const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
+    const misplaced = shared - exact;
+
+    trial.attempts.push({ guess, exact, misplaced });
+
+    if (guess === secret) {
+        trial.status = 'defused';
+        trial.defusedAt = now;
+        await saveTrial(trial);
+        logEvent('TRIAL_DEFUSED', { token: trial.token, attempts: trial.attempts.length });
+        return json(res, 200, {
+            won: true,
+            message: "Well done ! here's your reward. You might receive later other files to save but for now enjoy this submarine home :)",
+            rewardUrl: `/api/trial/${trial.token}/reward`,
+            remainingMs: Math.max(0, trial.expiresAt - now),
+        });
+    }
+
+    await saveTrial(trial);
+    return json(res, 200, { won: false, exact, misplaced });
+});
+
+app.get('/api/trial/:token/reward', async (req, res) => {
+    const trial = await getTrial(req.params.token);
+    if (!trial || Date.now() >= new Date(trial.purgeAt).getTime()) {
+        return json(res, 404, { error: 'This trial task has expired and has been permanently purged.' });
+    }
+    if (trial.status !== 'defused') {
+        return json(res, 403, { error: 'Access denied. The file is locked until defused.' });
+    }
+
+    const rewardPath = path.join(rootDir, 'Spongebobhome.jpg');
+    if (!fs.existsSync(rewardPath)) {
+        return json(res, 404, { error: 'Reward file missing on server.' });
+    }
+
+    if (req.query.download === '1') {
+        res.setHeader('Content-Disposition', 'attachment; filename="Spongebobhome.jpg"');
+    } else {
+        res.setHeader('Content-Disposition', 'inline; filename="Spongebobhome.jpg"');
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    const imageStream = fs.createReadStream(rewardPath);
+    return imageStream.pipe(res);
+});
 
 app.use((err, req, res, next) => {
     console.error('Unhandled API Error:', err?.message);

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trial Protocol | Save The File</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="/">SAVE<span>THE</span>FILE</a>
+        <div class="mission-tag"><span class="live-dot"></span> LIVE MISSION // MAIN SERVER PROTOCOL</div>
+    </header>
+
+    <main class="trial-shell">
+        <!-- Loading State -->
+        <div id="trial-loading" class="panel centered">
+            <div class="spinner"></div>
+            <p>Accessing Main Server Trial Protocol...</p>
+        </div>
+
+        <!-- Purged / 404 State -->
+        <div id="trial-purged" class="panel centered" hidden>
+            <div class="purged-mark">×</div>
+            <h1>404 // Protocol Terminated.</h1>
+            <p class="lede">This trial session has reached its 10-minute lifetime limit and all temporary records have been permanently purged from the server.</p>
+            <a class="button launch" href="/">Return to Homepage</a>
+        </div>
+
+        <!-- Active Game Panel -->
+        <div id="trial-panel" class="panel" hidden>
+            <div class="trial-hero">
+                <div class="eyebrow-row">
+                    <span class="eyebrow">Classified Asset</span>
+                    <span class="host-pill">Initiator: Main Server</span>
+                </div>
+                <h1 id="trial-title">Protocol: Submarine Asset</h1>
+                <p class="lede">A secret file has been locked on a 5-minute countdown. Crack the 3-digit code before the timer hits zero, or the file is permanently destroyed.</p>
+            </div>
+
+            <div class="status-grid">
+                <div class="status-box">
+                    <span>Target Payload</span>
+                    <strong id="trial-filename">Spongebobhome.jpg</strong>
+                </div>
+                <div class="status-box countdown-box">
+                    <span>Time Remaining</span>
+                    <strong id="trial-countdown" class="pulse-timer">05:00</strong>
+                </div>
+            </div>
+
+            <!-- Puzzle Section -->
+            <section class="game-section">
+                <div class="panel-intro">
+                    <p class="eyebrow">Combination lock</p>
+                    <h2>Three digits. Zero room for error.</h2>
+                    <p id="trial-hint" class="hint">Three secret digits protect the submarine home. Analyze the server clues carefully.</p>
+                </div>
+
+                <form id="guess-form" novalidate>
+                    <label class="field-label" for="digit-1">Enter your attempt</label>
+                    <div class="entry-row">
+                        <div class="digit-group" aria-label="Three digit code">
+                            <input id="digit-1" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
+                            <input id="digit-2" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
+                            <input id="digit-3" class="digit" type="text" inputmode="numeric" maxlength="1" pattern="[0-9]" autocomplete="off">
+                        </div>
+                        <button id="submit-guess" class="button launch" type="submit">Submit Code</button>
+                    </div>
+                </form>
+
+                <p id="guess-status" class="message">Enter three digits to check against the server.</p>
+
+                <div class="clues-container">
+                    <div class="section-heading"><span>Server clue pattern</span><span>Match feedback</span></div>
+                    <div id="clues-list" class="rows"></div>
+                </div>
+
+                <div id="attempts-container" class="attempts-container" hidden>
+                    <div class="section-heading"><span>Your past attempts</span><span>Result</span></div>
+                    <div id="attempts-list" class="rows"></div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Defusal Win State -->
+        <div id="win-card" class="panel result-panel win-panel" hidden>
+            <div class="result-badge win-badge">✓</div>
+            <p class="eyebrow win-eyebrow">Mission Accomplished</p>
+            <h1 class="win-title">Well done !</h1>
+            <p id="win-message" class="lede win-copy">Well done ! here's your reward. You might receive later other files to save but for now enjoy this submarine home :)</p>
+
+            <div class="reward-preview">
+                <img id="reward-img" src="" alt="Spongebob Submarine Home Reward">
+                <div class="reward-meta">
+                    <span>Reward: Submarine Home Classified Asset</span>
+                    <a id="download-reward-btn" class="button secondary" href="#" download>Download Submarine Picture 📥</a>
+                </div>
+            </div>
+
+            <div id="post-win-actions" class="post-actions animated-fade-in">
+                <p class="sub-lead">Ready to deploy real files on the clock and challenge your friends?</p>
+                <div class="action-buttons">
+                    <a href="/auth/" class="button launch">Create an account</a>
+                    <a href="/auth/" class="button secondary">Catch your friends off guard →</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Failure Expired State -->
+        <div id="fail-card" class="panel result-panel fail-panel" hidden>
+            <div class="result-badge fail-badge">×</div>
+            <p class="eyebrow fail-eyebrow">Deadline Passed</p>
+            <h1 class="fail-title">The file is gone.</h1>
+            <p id="fail-message" class="lede fail-copy">Oh no you failed to save the file... You might be able to retry later but you can still catch your friends off guard</p>
+
+            <div class="post-actions">
+                <div class="action-buttons">
+                    <a href="/auth/" class="button launch">Create an account</a>
+                    <a href="/" class="button secondary">Return to Homepage</a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
