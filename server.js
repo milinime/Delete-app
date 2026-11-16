@@ -1234,14 +1234,29 @@ dbReady.then(ensureTrialIndexes).catch(() => {});
 
 async function getTrial(tokenStr) {
     if (trialCache.has(tokenStr)) return trialCache.get(tokenStr);
-    const doc = await mongoDb.collection('trials').findOne({ token: tokenStr }, { projection: { _id: 0 } });
-    if (doc) trialCache.set(tokenStr, doc);
-    return doc || null;
+    if (mongoDb) {
+        try {
+            const doc = await mongoDb.collection('trials').findOne({ token: tokenStr }, { projection: { _id: 0 } });
+            if (doc) {
+                trialCache.set(tokenStr, doc);
+                return doc;
+            }
+        } catch (err) {
+            logEvent('TRIAL_MONGO_GET_WARN', { error: err.message });
+        }
+    }
+    return null;
 }
 
 async function saveTrial(trial) {
     trialCache.set(trial.token, trial);
-    await mongoDb.collection('trials').replaceOne({ token: trial.token }, trial, { upsert: true });
+    if (mongoDb) {
+        try {
+            await mongoDb.collection('trials').replaceOne({ token: trial.token }, trial, { upsert: true });
+        } catch (err) {
+            logEvent('TRIAL_MONGO_SAVE_WARN', { error: err.message });
+        }
+    }
 }
 
 // Keep cache tidy (entries expire naturally in DB via TTL, we mirror that in cache)
