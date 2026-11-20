@@ -24,7 +24,7 @@ function createTaskCard(task) {
         const senderSpan = document.createElement('span');
         senderSpan.className = 'task-sender';
         senderSpan.style.cssText = 'color:var(--muted);font-size:11px;margin-left:8px;font-family:"DM Mono",monospace;text-transform:none;';
-        senderSpan.textContent = `by ${task.hostUsername}`;
+        senderSpan.textContent = `${t('by')} ${task.hostUsername}`;
         p.appendChild(senderSpan);
     }
     copy.appendChild(p);
@@ -74,7 +74,7 @@ function openTaskDetails(task) {
     document.getElementById('modal-file').textContent = task.filename;
     document.getElementById('modal-status').textContent = task.status;
     const modalHost = document.getElementById('modal-host');
-    if (modalHost) modalHost.textContent = task.hostUsername || (currentView === 'hosted' ? 'You' : 'Unknown');
+    if (modalHost) modalHost.textContent = task.hostUsername || (currentView === 'hosted' ? t('You') : t('Unknown'));
     document.getElementById('modal-condition').textContent = task.condition;
     document.getElementById('modal-solution-row').hidden = !task.gameSolution;
     document.getElementById('modal-solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
@@ -93,7 +93,7 @@ function openTaskDetails(task) {
     if (defuseBtn) {
         const canHostDefuse = currentView === 'hosted' && task.status === 'active' && task.hostToken;
         defuseBtn.hidden = !canHostDefuse;
-        defuseBtn.textContent = 'Defuse challenge (Unlock file)';
+        defuseBtn.textContent = t('Defuse challenge (Unlock file)');
         defuseBtn.onclick = async () => {
             if (!confirm('Defuse this challenge and unlock the file for the recipient?')) return;
             defuseBtn.disabled = true;
@@ -162,7 +162,7 @@ async function loadDashboard() {
         });
         const profileBtn = document.getElementById('profile');
         if (profileBtn) {
-            document.getElementById('username').textContent = 'Not logged in';
+            document.getElementById('username').textContent = t('Not logged in');
             profileBtn.onclick = (e) => {
                 e.stopPropagation();
                 location.href = localizedPath('/auth/');
@@ -219,7 +219,7 @@ document.getElementById('logout').addEventListener('click', async () => { if (co
 taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved task from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The challenge could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
 document.getElementById('close-task-modal').addEventListener('click', closeTaskDetails);
 document.getElementById('task-modal').addEventListener('click', (event) => { if (event.target.id === 'task-modal') closeTaskDetails(); });
-document.getElementById('copy-task-link').addEventListener('click', async () => { await navigator.clipboard.writeText(document.getElementById('modal-link').value); document.getElementById('copy-task-link').textContent = 'Copied'; });
+document.getElementById('copy-task-link').addEventListener('click', async () => { await navigator.clipboard.writeText(document.getElementById('modal-link').value); document.getElementById('copy-task-link').textContent = t('Copied'); });
 
 function createSettings() {
     const profileMenu = document.getElementById('profile-menu');
@@ -309,16 +309,16 @@ const startTrialBtn = document.getElementById('start-trial-btn');
 if (startTrialBtn) {
     startTrialBtn.addEventListener('click', async () => {
         startTrialBtn.disabled = true;
-        startTrialBtn.textContent = 'Initiating protocol...';
+        startTrialBtn.textContent = t('Initiating protocol...');
         try {
             const res = await fetch('/api/trial/start', { method: 'POST' });
             const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Could not start trial.');
+            if (!res.ok) throw new Error(data.error || t('Could not start trial.'));
             location.replace(`/trial/?token=${encodeURIComponent(data.token)}`);
         } catch (err) {
-            alert(err.message || 'Trial protocol unavailable. Please try again.');
+            alert(err.message || t('Trial protocol unavailable. Please try again.'));
             startTrialBtn.disabled = false;
-            startTrialBtn.textContent = 'Take the Trial Challenge ⚡';
+            startTrialBtn.textContent = t('Take the Trial Challenge ⚡');
         }
     });
 }

@@ -109,7 +109,7 @@ fileInput.addEventListener('change', () => {
     if (file && file.size > 20 * 1024 * 1024) {
         alert(t('File exceeds the maximum allowed size of 20 MB.'));
         fileInput.value = '';
-        fileLabel.textContent = 'Drop a file here or browse';
+        fileLabel.textContent = t('Drop a file here or browse');
         validateStep1();
         return;
     }

@@ -83,6 +83,79 @@
         'None': 'Aucun',
         'Title': 'Titre'
     });
+    Object.assign(translations.fr, {
+        // Auth page
+        'Sign in | Save The File': 'Connexion | Save The File',
+        'Enter your username and password to access the console.': 'Entrez votre nom d’utilisateur et votre mot de passe pour accéder à la console.',
+        'No email verification required. Server capacity is capped at 100 accounts.': 'Aucune vérification d’e-mail requise. La capacité du serveur est limitée à 100 comptes.',
+        '3-24 characters (letters, numbers, _)': '3-24 caractères (lettres, chiffres, _)',
+        'At least 8 characters': 'Au moins 8 caractères',
+        // Homepage guest carousel
+        'Save The File | Dashboard': 'Save The File | Tableau de bord',
+        'Welcome to Save The File': 'Bienvenue sur Save The File',
+        'Files with a pulse. And a deadline.': 'Des fichiers vivants. Avec une échéance.',
+        'An encrypted dead-drop where files live on a strictly enforced server countdown. Complete the challenge in time to defuse the file, or watch it disappear permanently.': 'Une planque chiffrée où les fichiers vivent sous un compte à rebours strictement appliqué par le serveur. Relevez le défi à temps pour désamorcer le fichier, ou regardez-le disparaître définitivement.',
+        '01 / Choose your terms': '01 / Choisissez vos conditions',
+        'Lock your payload behind a puzzle.': 'Verrouillez votre fichier derrière une énigme.',
+        'Upload any file—it is encrypted before storage. Challenge your recipient to crack a 3-digit combination lock, survive 2048 tile limits, or fulfill custom conditions before deploying.': 'Téléversez n’importe quel fichier — il est chiffré avant stockage. Mettez votre destinataire au défi de craquer un cadenas à 3 chiffres, de survivre aux limites du 2048, ou d’accomplir des conditions personnalisées avant le déploiement.',
+        '02 / Pass the deadline': '02 / Battez l’échéance',
+        'No pauses. No tab escapes.': 'Aucune pause. Aucune fuite par onglet.',
+        'The recipient gets a secure link with a ticking clock controlled directly by the server. Closing the window, refreshing, or putting the phone to sleep will not slow the timer down.': 'Le destinataire reçoit un lien sécurisé avec un compte à rebours contrôlé directement par le serveur. Fermer la fenêtre, rafraîchir ou mettre le téléphone en veille ne ralentira pas le chronomètre.',
+        '03 / Defusal or Oblivion': '03 / Désamorçage ou oubli',
+        'The recipient wins, or the clock does.': 'Le destinataire gagne, ou l’horloge l’emporte.',
+        'If the recipient solves the challenge before zero, the encrypted file is decrypted and unlocked. If time runs out, the server shreds the keys and permanently zeroes out the file.': 'Si le destinataire résout le défi avant zéro, le fichier chiffré est déchiffré et déverrouillé. Si le temps s’épuise, le serveur déchiquette les clés et met définitivement le fichier à zéro.',
+        'Ready for your first try?': 'Prêt pour votre premier essai ?',
+        'Live Trial Protocol': 'Protocole d’essai en direct',
+        'The Main Server has locked a classified congratulatory certificate (PDF) behind a 5-minute countdown. Crack the 3-digit combination before time runs out!': 'Le serveur principal a verrouillé un certificat de félicitations confidentiel (PDF) derrière un compte à rebours de 5 minutes. Craquez la combinaison à 3 chiffres avant la fin du temps !',
+        'Take the Trial Challenge ⚡': 'Relevez le défi d’essai ⚡',
+        'Already an operative? Log in to your console →': 'Déjà un agent ? Connectez-vous à votre console →',
+        'Previous slide': 'Diapositive précédente',
+        'Next slide': 'Diapositive suivante',
+        // Homepage dashboard
+        'Initiator': 'Initiateur',
+        'Defuse challenge (Unlock file)': 'Désamorcer le défi (Déverrouiller le fichier)',
+        'Remove file from server': 'Retirer le fichier du serveur',
+        'Copied': 'Copié',
+        'Not logged in': 'Non connecté',
+        'You': 'Vous',
+        'Unknown': 'Inconnu',
+        'by': 'par',
+        'Deploy a file or open a recipient link to begin.': 'Déployez un fichier ou ouvrez un lien de destinataire pour commencer.',
+        // Recipient page
+        'Save the File | Recipient': 'Save The File | Destinataire',
+        'Recipient': 'Destinataire',
+        'Open the game in Full screen': 'Ouvrir le jeu en plein écran',
+        'The deadline passed before the task was defused. The encrypted payload has been permanently erased.': 'Le délai a expiré avant le désamorçage de la tâche. Le fichier chiffré a été définitivement effacé.',
+        'Score awarded': 'Points attribués',
+        'No retries left.': 'Plus aucun essai.',
+        'The game was not completed in time. The file has been destroyed and the countdown expired.': 'Le jeu n’a pas été terminé à temps. Le fichier a été détruit et le compte à rebours a expiré.',
+        'Game failed': 'Échec du jeu',
+        'This read-only result link expires in': 'Ce lien de résultat en lecture seule expire dans',
+        '. The file itself is no longer available.': '. Le fichier lui-même n’est plus disponible.',
+        'Alert : You have': 'Alerte : vous avez',
+        'retries to solve this game otherwise no matter the time countdown you lose the file Make it count !': 'essais pour résoudre ce jeu, sinon, peu importe le temps restant, vous perdez le fichier. Comptez bien !',
+        'This task link is missing its access token.': 'Ce lien de tâche n’a pas de jeton d’accès.',
+        'This task is no longer available.': 'Cette tâche n’est plus disponible.',
+        'The game was won, but the task could not be resolved.': 'Le jeu a été gagné, mais la tâche n’a pas pu être résolue.',
+        'This task could not be opened.': 'Cette tâche n’a pas pu être ouverte.',
+        // File destroyer
+        'File Destroyer | Save The File': 'Destructeur de fichiers | Save The File',
+        'Local instrument / irreversible': 'Instrument local / irréversible',
+        'Load a file into the visual scratchpad, then zero its bytes on disk when you are certain.': 'Chargez un fichier dans la zone de travail, puis mettez ses octets à zéro sur le disque quand vous en êtes certain.',
+        // Profile page
+        'Profile | Save The File': 'Profil | Save The File',
+        'Loading...': 'Chargement...',
+        // 404 page
+        'Page not found | Save The File': 'Page introuvable | Save The File',
+        'Signal lost': 'Signal perdu',
+        'Page not found.': 'Page introuvable.',
+        'The address you entered does not point to an available page.': 'L’adresse que vous avez saisie ne correspond à aucune page disponible.',
+        'Return to homepage': 'Retour à l’accueil',
+        'Not found': 'Introuvable',
+        'Initiating protocol...': 'Initialisation du protocole...',
+        'Could not start trial.': 'Impossible de lancer l’essai.',
+        'Trial protocol unavailable. Please try again.': 'Protocole d’essai indisponible. Réessayez.'
+    });
     Object.assign(translations.de, {
         'Save the File | Host': 'Save the File | Host',
         'Upload a file, choose the challenge, and hand someone a deadline they cannot pause.': 'Lade eine Datei hoch, wähle die Herausforderung und setze jemandem eine Frist, die nicht pausiert werden kann.',
@@ -102,6 +175,82 @@
         'Download the file': 'Datei herunterladen',
         'None': 'Keine',
         'Title': 'Titel'
+    });
+    Object.assign(translations.de, {
+        // Auth page
+        'Sign in | Save The File': 'Anmelden | Save The File',
+        'Enter your username and password to access the console.': 'Gib deinen Benutzernamen und dein Passwort ein, um die Konsole zu öffnen.',
+        'No email verification required. Server capacity is capped at 100 accounts.': 'Keine E-Mail-Bestätigung nötig. Die Serverkapazität ist auf 100 Konten begrenzt.',
+        '3-24 characters (letters, numbers, _)': '3-24 Zeichen (Buchstaben, Zahlen, _)',
+        'At least 8 characters': 'Mindestens 8 Zeichen',
+        // Homepage guest carousel
+        'Save The File | Dashboard': 'Save The File | Übersicht',
+        'Welcome to Save The File': 'Willkommen bei Save The File',
+        'Files with a pulse. And a deadline.': 'Dateien mit Puls. Und einer Frist.',
+        'An encrypted dead-drop where files live on a strictly enforced server countdown. Complete the challenge in time to defuse the file, or watch it disappear permanently.': 'Ein verschlüsselter Dead-Drop, in dem Dateien unter einem streng überwachten Server-Countdown leben. Meistere die Herausforderung rechtzeitig, um die Datei zu entschärfen – oder siehe zu, wie sie für immer verschwindet.',
+        '01 / Choose your terms': '01 / Wähle deine Bedingungen',
+        'Lock your payload behind a puzzle.': 'Hinterlege deine Datei hinter einem Rätsel.',
+        'Upload any file—it is encrypted before storage. Challenge your recipient to crack a 3-digit combination lock, survive 2048 tile limits, or fulfill custom conditions before deploying.': 'Lade eine beliebige Datei hoch – sie wird vor der Speicherung verschlüsselt. Fordere deinen Empfänger heraus: einen dreistelligen Code knacken, 2048-Kachelgrenzen überstehen oder eigene Bedingungen erfüllen.',
+        '02 / Pass the deadline': '02 / Besiege die Frist',
+        'No pauses. No tab escapes.': 'Keine Pausen. Kein Tab-Flucht.',
+        'The recipient gets a secure link with a ticking clock controlled directly by the server. Closing the window, refreshing, or putting the phone to sleep will not slow the timer down.': 'Der Empfänger erhält einen sicheren Link mit einem direkt vom Server gesteuerten Countdown. Fenster schließen, neu laden oder Handy in den Schlafmodus – nichts verlangsamt die Uhr.',
+        '03 / Defusal or Oblivion': '03 / Entschärfung oder Vergessen',
+        'The recipient wins, or the clock does.': 'Der Empfänger gewinnt, oder die Uhr.',
+        'If the recipient solves the challenge before zero, the encrypted file is decrypted and unlocked. If time runs out, the server shreds the keys and permanently zeroes out the file.': 'Löst der Empfänger die Herausforderung vor Null, wird die verschlüsselte Datei entschlüsselt und freigeschaltet. Läuft die Zeit ab, vernichtet der Server die Schlüssel und überschreibt die Datei dauerhaft.',
+        'Ready for your first try?': 'Bereit für deinen ersten Versuch?',
+        'Live Trial Protocol': 'Live-Testprotokoll',
+        'The Main Server has locked a classified congratulatory certificate (PDF) behind a 5-minute countdown. Crack the 3-digit combination before time runs out!': 'Der Hauptserver hat ein streng geheimes Glückwunsch-Zertifikat (PDF) hinter einem 5-Minuten-Countdown versteckt. Knacke den dreistelligen Code, bevor die Zeit abläuft!',
+        'Take the Trial Challenge ⚡': 'Nimm die Testherausforderung an ⚡',
+        'Already an operative? Log in to your console →': 'Schon dabei? Melde dich an deiner Konsole an →',
+        'Previous slide': 'Vorherige Folie',
+        'Next slide': 'Nächste Folie',
+        // Homepage dashboard
+        'Initiator': 'Auslöser',
+        'Defuse challenge (Unlock file)': 'Herausforderung entschärfen (Datei freischalten)',
+        'Remove file from server': 'Datei vom Server entfernen',
+        'Copied': 'Kopiert',
+        'Not logged in': 'Nicht angemeldet',
+        'You': 'Du',
+        'Unknown': 'Unbekannt',
+        'by': 'von',
+        'Deploy a file or open a recipient link to begin.': 'Stelle eine Datei bereit oder öffne einen Empfänger-Link, um zu beginnen.',
+        // Recipient page
+        'Save the File | Recipient': 'Save The File | Empfänger',
+        'Recipient': 'Empfänger',
+        'Open the game in Full screen': 'Spiel im Vollbild öffnen',
+        'The deadline passed before the task was defused. The encrypted payload has been permanently erased.': 'Die Frist lief ab, bevor die Aufgabe entschärft wurde. Die verschlüsselte Datei wurde endgültig gelöscht.',
+        'Score awarded': 'Punkte vergeben',
+        'No retries left.': 'Keine Versuche mehr.',
+        'The game was not completed in time. The file has been destroyed and the countdown expired.': 'Das Spiel wurde nicht rechtzeitig beendet. Die Datei wurde zerstört und der Countdown ist abgelaufen.',
+        'Game failed': 'Spiel verloren',
+        'This read-only result link expires in': 'Dieser schreibgeschützte Ergebnis-Link läuft ab in',
+        '. The file itself is no longer available.': '. Die Datei selbst ist nicht mehr verfügbar.',
+        'Alert : You have': 'Warnung: Du hast',
+        'retries to solve this game otherwise no matter the time countdown you lose the file Make it count !': 'Versuche, dieses Spiel zu lösen – andernfalls verlierst du unabhängig vom Countdown die Datei. Gib alles!',
+        'This task link is missing its access token.': 'Diesem Aufgaben-Link fehlt sein Zugriffstoken.',
+        'This task is no longer available.': 'Diese Aufgabe ist nicht mehr verfügbar.',
+        'The game was won, but the task could not be resolved.': 'Das Spiel wurde gewonnen, aber die Aufgabe konnte nicht abgeschlossen werden.',
+        'This task could not be opened.': 'Diese Aufgabe konnte nicht geöffnet werden.',
+        // File destroyer
+        'File Destroyer | Save The File': 'Datei-Zerstörer | Save The File',
+        'Local instrument / irreversible': 'Lokales Werkzeug / unwiderruflich',
+        'Load a file into the visual scratchpad, then zero its bytes on disk when you are certain.': 'Lade eine Datei in die Zeichenfläche und überschreibe ihre Bytes auf der Festplatte, wenn du dir sicher bist.',
+        // Profile page
+        'Profile | Save The File': 'Profil | Save The File',
+        'Loading...': 'Wird geladen...',
+        // 404 page
+        'Page not found | Save The File': 'Seite nicht gefunden | Save The File',
+        'Signal lost': 'Signal verloren',
+        'Page not found.': 'Seite nicht gefunden.',
+        'The address you entered does not point to an available page.': 'Die eingegebene Adresse führt zu keiner verfügbaren Seite.',
+        'Return to homepage': 'Zur Startseite',
+        'Not found': 'Nicht gefunden',
+        'Initiating protocol...': 'Protokoll wird gestartet...',
+        'Could not start trial.': 'Test konnte nicht gestartet werden.',
+        'Trial protocol unavailable. Please try again.': 'Testprotokoll nicht verfügbar. Bitte erneut versuchen.'
+    });
+    Object.assign(translations.de, {
+        'Deployed files': 'Bereitgestellte Dateien'
     });
     const locale = supportedLocales.includes(window.APP_LOCALE) ? window.APP_LOCALE : 'en';
     const dictionary = translations[locale] || {};

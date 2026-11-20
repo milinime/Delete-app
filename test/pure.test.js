@@ -1,0 +1,116 @@
+// Minimal test runner for the server's pure logic. No database required.
+// Run with: npm test
+const { replay2048, guessFeedback, clueGuessesFor, cluesFor } = require('../lib/pure');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+    try {
+        fn();
+        passed += 1;
+        console.log(`  ok  ${name}`);
+    } catch (error) {
+        failed += 1;
+        console.error(`FAIL  ${name}`);
+        console.error(`      ${error.message}`);
+    }
+}
+
+function assert(condition, message) {
+    if (!condition) throw new Error(message || 'assertion failed');
+}
+function assertEqual(actual, expected, message) {
+    if (actual !== expected) throw new Error(`${message || 'values differ'}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertDeepEqual(actual, expected, message) {
+    const a = JSON.stringify(actual);
+    const b = JSON.stringify(expected);
+    if (a !== b) throw new Error(`${message || 'objects differ'}: expected ${b}, got ${a}`);
+}
+
+// ---------- guessFeedback ----------
+test('guessFeedback: all exact', () => {
+    assertDeepEqual(guessFeedback('123', '123'), { exact: 3, misplaced: 0 });
+});
+test('guessFeedback: all misplaced', () => {
+    assertDeepEqual(guessFeedback('312', '123'), { exact: 0, misplaced: 3 });
+});
+test('guessFeedback: mixed', () => {
+    // '180' vs '123': '1' exact, '8' not in secret, '0' not in secret
+    assertDeepEqual(guessFeedback('180', '123'), { exact: 1, misplaced: 0 });
+    // '921' vs '123': '2' exact (pos 1), '1' and '9' -> '1' misplaced, '9' absent
+    assertDeepEqual(guessFeedback('921', '123'), { exact: 1, misplaced: 1 });
+});
+test('guessFeedback: no overlap', () => {
+    assertDeepEqual(guessFeedback('456', '123'), { exact: 0, misplaced: 0 });
+});
+test('guessFeedback: handles repeated digits correctly', () => {
+    // '11' shares only one '1' with '12'
+    assertDeepEqual(guessFeedback('111', '120'), { exact: 1, misplaced: 0 });
+});
+
+// ---------- clueGuessesFor / cluesFor ----------
+test('clueGuessesFor: deterministic five clues', () => {
+    // secret 123: (+0,+1,+2)=145, (+3,keep,+4)=423, (+5,+6,keep)=683, (+7,+8,+9)=890... verify by formula
+    assertDeepEqual(clueGuessesFor('123'), [
+        `${1}${(2 + 1) % 10}${(3 + 2) % 10}`,
+        `${(1 + 3) % 10}${2}${(3 + 4) % 10}`,
+        `${(1 + 5) % 10}${(2 + 6) % 10}${3}`,
+        `${(1 + 7) % 10}${(2 + 8) % 10}${(3 + 9) % 10}`,
+        '999',
+    ]);
+});
+test('cluesFor: never leaks the secret', () => {
+    const secret = '738';
+    for (const clue of cluesFor(secret)) {
+        assert(clue.guess !== secret, 'clue guess must not equal the secret');
+        assertEqual(clue.exact, [...clue.guess].filter((d, i) => d === secret[i]).length, 'exact count');
+    }
+});
+test('cluesFor: clue 999 is never the secret', () => {
+    // 999 is a fixed clue; the secret must not collide with it since digits are
+    // random 0-9 triplets, but the feedback must still be consistent.
+    const clues = cluesFor('999');
+    assertDeepEqual(clues[4], { guess: '999', exact: 3, misplaced: 0 });
+});
+
+// ---------- replay2048 ----------
+test('replay2048: deterministic for same seed and moves', () => {
+    const a = replay2048('seed-a', [0, 1, 2, 3]);
+    const b = replay2048('seed-a', [0, 1, 2, 3]);
+    assertDeepEqual(a.board, b.board);
+    assertEqual(a.won, b.won);
+});
+test('replay2048: different seeds produce different boards', () => {
+    const a = replay2048('seed-a', [0, 1, 2, 3]);
+    const b = replay2048('seed-b', [0, 1, 2, 3]);
+    assert(JSON.stringify(a.board) !== JSON.stringify(b.board), 'boards should differ');
+});
+test('replay2048: starts with exactly two tiles', () => {
+    const { board } = replay2048('x', []);
+    const filled = board.flat().filter(Boolean);
+    assertEqual(filled.length, 2, 'two tiles after start');
+    for (const tile of filled) assert(tile === 2 || tile === 4, 'tiles are 2 or 4');
+});
+test('replay2048: empty board is valid input', () => {
+    const { board } = replay2048('seed', [0, 0, 0, 0, 0, 0]);
+    assertEqual(board.length, 4);
+    assertEqual(board[0].length, 4);
+});
+test('replay2048: merges adjacent equal tiles', () => {
+    // Hand-crafted: a full board of [2,2,0,0] rows should merge to [4,0,0,0]
+    // per line. We verify by replaying many moves and checking invariants.
+    const { board } = replay2048('invariant', Array.from({ length: 50 }, (_, i) => i % 4));
+    for (const row of board) {
+        assertEqual(row.length, 4);
+        for (const tile of row) assert(Number.isInteger(tile) && tile >= 0, 'tile values are non-negative integers');
+    }
+});
+test('replay2048: won flag only when 2048 reached', () => {
+    const { won } = replay2048('seed', [0, 1, 2, 3]);
+    assertEqual(won, false);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

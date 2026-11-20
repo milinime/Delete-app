@@ -28,15 +28,15 @@ function render(nextTask) {
             document.getElementById('closed-outcome').textContent = t('Aborted');
         }
         if (task.resolutionReason === 'game_attempts_exhausted') {
-            document.getElementById('closed-title').textContent = 'No retries left.';
-            document.getElementById('closed-copy').textContent = 'The game was not completed in time. The file has been destroyed and the countdown expired.';
-            document.getElementById('closed-outcome').textContent = 'Game failed';
+            document.getElementById('closed-title').textContent = t('No retries left.');
+            document.getElementById('closed-copy').textContent = t('The game was not completed in time. The file has been destroyed and the countdown expired.');
+            document.getElementById('closed-outcome').textContent = t('Game failed');
         }
         return;
     }
     taskPanel.hidden = false;
     const senderPill = document.getElementById('sender-pill');
-    if (senderPill) senderPill.textContent = task.hostUsername ? `• by ${task.hostUsername}` : '';
+    if (senderPill) senderPill.textContent = task.hostUsername ? `• ${t('by')} ${task.hostUsername}` : '';
     document.getElementById('condition').textContent = task.condition;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs);
     document.getElementById('game-countdown').textContent = formatDuration(task.remainingMs);
@@ -49,9 +49,9 @@ function render(nextTask) {
     openGameButton.hidden = !['guessthecode', '2048'].includes(task.gameType) || task.status !== 'active';
     if (task.status === 'defused') {
         document.getElementById('result').hidden = false;
-        document.getElementById('result-copy').textContent = `This read-only result link expires in ${formatDuration(task.resolutionExpiresAt - Date.now())}. The file itself is no longer available.`;
+        document.getElementById('result-copy').textContent = `${t('This read-only result link expires in')} ${formatDuration(task.resolutionExpiresAt - Date.now())}${t('. The file itself is no longer available.')}`;
         document.getElementById('result-file').textContent = task.filename;
-        document.getElementById('result-user').textContent = task.defusedBy || 'Recipient';
+        document.getElementById('result-user').textContent = task.defusedBy || t('Recipient');
         document.getElementById('result-time').textContent = formatDuration(task.resolvedRemainingMs);
         document.getElementById('result-score').textContent = `+${task.resolutionScore}`;
         const downloadButton = document.getElementById('download-file');
@@ -82,7 +82,7 @@ function closeGameWithAnimation() {
 }
 
 async function loadTask() {
-    if (!token) throw new Error('This task link is missing its access token.');
+    if (!token) throw new Error(t('This task link is missing its access token.'));
     const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
@@ -104,7 +104,7 @@ async function poll() {
         } else if (response.status === 404 || response.status === 410) {
             if (pollTimer) clearInterval(pollTimer);
             const result = await response.json().catch(() => ({}));
-            error.textContent = result.error || 'This task is no longer available.';
+            error.textContent = result.error || t('This task is no longer available.');
         }
     } catch (pollErr) {
         // Keep polling through transient network error
@@ -126,7 +126,7 @@ window.addEventListener('message', async (event) => {
             setTimeout(() => render(result.task), 650);
         } else {
             gameAlert.hidden = false;
-            gameAlert.textContent = `Alert : You have ${result.attemptsRemaining} retries to solve this game otherwise no matter the time countdown you lose the file Make it count !`;
+            gameAlert.textContent = `${t('Alert : You have')} ${result.attemptsRemaining} ${t('retries to solve this game otherwise no matter the time countdown you lose the file Make it count !')}`;
         }
         return;
     }
@@ -136,11 +136,11 @@ window.addEventListener('message', async (event) => {
     const response = await fetch(endpoint, options);
     const result = await response.json();
     if (response.ok) render(result);
-    else if (!event.data.task) error.textContent = result.error || 'The game was won, but the task could not be resolved.';
+    else if (!event.data.task) error.textContent = result.error || t('The game was won, but the task could not be resolved.');
 });
 
 loadTask().catch((loadError) => {
     loading.hidden = true;
-    error.textContent = loadError.message || 'This task could not be opened.';
+    error.textContent = loadError.message || t('This task could not be opened.');
 });
 pollTimer = setInterval(poll, 1000);

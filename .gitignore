@@ -10,3 +10,5 @@ server.log.txt
 atlas-credentials.env
 feedback/
 
+# Local tooling (feedback reader holds a Mongo URI field)
+tools/feedback_reader.py

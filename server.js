@@ -146,6 +146,19 @@ function rateLimit(name, limit, windowMs) {
     };
 }
 
+// Evict expired rate-limit buckets and login cooldowns so the maps cannot
+// grow unboundedly with unique visitor IPs (a slow memory leak / OOM vector).
+const RATE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, bucket] of rateBuckets) {
+        if (bucket.resetAt <= now) rateBuckets.delete(key);
+    }
+    for (const [ip, lastAttempt] of loginCooldowns) {
+        if (now - lastAttempt >= 5000) loginCooldowns.delete(ip);
+    }
+}, RATE_SWEEP_INTERVAL_MS).unref();
+
 app.get('/api/health', async (req, res) => {
     try {
         await dbReady;
@@ -332,9 +345,29 @@ async function expireTasks() {
 }
 
 // Background cleanup check every 60 seconds
+// expireTasks() is deduplicated: concurrent callers share the in-flight scan
+// and repeated calls within the debounce window are no-ops. Without this,
+// every task-token request would trigger an overlapping N+1 expiry sweep.
+let lastExpireRun = 0;
+let expireInFlight = null;
+const EXPIRE_DEBOUNCE_MS = 5000;
+
+function expireTasksDebounced() {
+    const now = Date.now();
+    if (expireInFlight) return expireInFlight;
+    if (now - lastExpireRun < EXPIRE_DEBOUNCE_MS) return Promise.resolve();
+    lastExpireRun = now;
+    expireInFlight = expireTasks()
+        .catch((err) => logEvent('EXPIRE_TASKS_ERR', { error: err.message }))
+        .finally(() => { expireInFlight = null; });
+    return expireInFlight;
+}
+
 setInterval(() => {
     expireTasks().catch((err) => logEvent('EXPIRE_TASKS_ERR', { error: err.message }));
 }, 60 * 1000);
+
+// Per-request paths call the deduplicated wrapper expireTasksDebounced().
 
 async function sessionUser(req) {
     const cookies = String(req.headers.cookie || '').split(';').map((item) => item.trim().split('='));
@@ -429,7 +462,7 @@ function publicStats(stats) {
 }
 
 async function taskByToken(tokenValue, column) {
-    await expireTasks();
+    await expireTasksDebounced();
     const task = await mongoDb.collection('tasks').findOne({ [column]: tokenValue });
     if (!task) return null;
     if (task.status !== 'active' && task.resolution_expires_at && task.resolution_expires_at <= Date.now()) return null;
@@ -727,7 +760,7 @@ app.post('/api/auth/logout', async (req, res) => {
 app.get('/api/auth/me', requireUser(async (req, res) => json(res, 200, { user: userProfile(req.user) })));
 
 app.get('/api/dashboard', requireUser(async (req, res) => {
-    await expireTasks();
+    await expireTasksDebounced();
     const stats = await ensureStats(req.user.id);
     const hosted = await mongoDb.collection('tasks').find({ host_user_id: req.user.id }).sort({ created_at: -1 }).toArray();
     for (const t of hosted) {
@@ -1532,7 +1565,7 @@ function firstHtmlFile(directory) {
 function sendNotFound(res) {
     try {
         let content = fs.readFileSync(path.join(rootDir, '404.html'));
-        const connectionAssets = '<link rel="stylesheet" href="/connection.css"><script src="/connection.js" defer></script>';
+        const connectionAssets = '<link rel="stylesheet" href="/connection.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = "en";</script><script src="/locale.js"></script>';
         content = Buffer.from(content.toString('utf8').replace('</head>', `${connectionAssets}</head>`));
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(content);
