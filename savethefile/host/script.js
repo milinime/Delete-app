@@ -56,7 +56,9 @@ function renderTask(nextTask) {
     task = nextTask;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs / 1000);
     document.getElementById('live-condition').textContent = task.condition;
-    document.getElementById('user-link').value = localizedPath(task.userUrl.replace(location.origin, ''));
+    const relativeUrl = localizedPath(task.userUrl ? task.userUrl.replace(location.origin, '') : '');
+    const cleanPath = relativeUrl.startsWith('/') ? relativeUrl : `/${relativeUrl}`;
+    document.getElementById('user-link').value = `${location.origin}${cleanPath}`;
     document.getElementById('solution-card').hidden = !task.gameSolution;
     document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
     if (task.status === 'defused') {
@@ -263,7 +265,13 @@ document.getElementById('abort').addEventListener('click', async () => {
     else alert(result.error || t('The challenge could not be aborted.'));
 });
 document.getElementById('defuse').addEventListener('click', async () => {
+    if (!task || !confirm(t('Defuse this challenge and unlock the file for the recipient?'))) return;
     const response = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
     const result = await response.json();
-    alert(result.error || t("You can't defuse your own file"));
+    if (response.ok) {
+        renderTask(result);
+        alert(t('Challenge defused! The file is now unlocked for the recipient.'));
+    } else {
+        alert(result.error || t("Could not defuse the challenge."));
+    }
 });

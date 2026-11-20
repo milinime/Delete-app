@@ -265,6 +265,7 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
             : Math.max(0, expiresAt - Date.now());
     const result = {
         id: task.id,
+        hostUsername: task.host_username || task.hostUsername || null,
         title: task.title,
         filename: task.filename,
         condition: includeCondition ? task.condition : null,
@@ -880,8 +881,43 @@ app.get('/api/host/tasks/:token', requireUser(async (req, res) => {
 }));
 
 app.post('/api/host/tasks/:token/defuse', requireUser(async (req, res) => {
-    logEvent('BLOCKED_HOST_DEFUSE', { userId: req.user.id, token: req.params.token });
-    return json(res, 403, { error: "You can't defuse your own file" });
+    try {
+        await dbReady;
+        const task = await taskByToken(req.params.token, 'host_token');
+        if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
+        if (task.status !== 'active') return json(res, 409, { error: 'Only active challenges can be defused.' });
+
+        const resolvedAt = Date.now();
+        const remaining = Math.max(0, task.expires_at - resolvedAt);
+        await mongoDb.collection('tasks').updateOne(
+            { id: task.id, status: 'active' },
+            {
+                $set: {
+                    status: 'defused',
+                    defused_at: resolvedAt,
+                    resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
+                    resolved_remaining_ms: remaining,
+                    defused_by_user_id: req.user.id,
+                    defused_by_username: req.user.username,
+                    resolution_score: 15,
+                },
+            }
+        );
+        logEvent('HOST_DEFUSED_TASK', { taskId: task.id, hostUserId: req.user.id });
+        return json(res, 200, publicTask({
+            ...task,
+            status: 'defused',
+            defused_at: resolvedAt,
+            resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
+            resolved_remaining_ms: remaining,
+            defused_by_user_id: req.user.id,
+            defused_by_username: req.user.username,
+            resolution_score: 15,
+        }, requestBaseUrl(req), true));
+    } catch (error) {
+        console.error('host defuse error:', error);
+        return json(res, 500, { error: 'Could not defuse the challenge.' });
+    }
 }));
 
 app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
@@ -953,6 +989,10 @@ app.get('/api/user/tasks/:token', async (req, res) => {
                 { $set: { task_id: task.id, user_id: user.id } },
                 { upsert: true }
             );
+        }
+        if (!task.host_username) {
+            const host = await mongoDb.collection('users').findOne({ id: task.host_user_id });
+            task.host_username = host ? host.username : null;
         }
         return json(res, 200, publicTask(task, requestBaseUrl(req)));
     } catch (error) { return json(res, 500, { error: 'This task could not be opened.' }); }
@@ -1192,7 +1232,10 @@ app.get('/api/user/tasks/:token/download', rateLimit('user-download', 20, 60 * 6
         if (!user) return json(res, 401, { error: 'Log in before downloading this file.' });
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task) return json(res, 404, { error: 'This task link is invalid.' });
-        if (task.status !== 'defused' || task.defused_by_user_id !== user.id) return json(res, 403, { error: 'Only the recipient who defused this file can download it.' });
+        if (task.status !== 'defused') return json(res, 403, { error: 'The file is locked until defused.' });
+        if (task.defused_by_user_id && task.defused_by_user_id !== user.id && task.defused_by_user_id !== task.host_user_id) {
+            return json(res, 403, { error: 'Only the recipient who defused this file can download it.' });
+        }
         if (task.file_available === false) return json(res, 410, { error: 'The file has been removed from the server.' });
 
         let content;

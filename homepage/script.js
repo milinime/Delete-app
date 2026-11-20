@@ -7,7 +7,7 @@ let currentView = 'awaiting';
 function formatTime(milliseconds) { const total = Math.max(0, Math.floor(milliseconds / 1000)); return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`; }
 function currentTasks() { return dashboardData?.[currentView] || []; }
 function updateCounts() { document.getElementById('awaiting-count').textContent = dashboardData.awaiting.length; document.getElementById('hosted-count').textContent = dashboardData.hosted.length; }
-function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}`).join('|'); }
+function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}:${task.hostUsername || ''}`).join('|'); }
 function createTaskCard(task) {
     const article = document.createElement('article');
     article.className = 'task-card';
@@ -20,6 +20,13 @@ function createTaskCard(task) {
     copy.className = 'task-copy';
     const p = document.createElement('p');
     p.textContent = task.title;
+    if (task.hostUsername) {
+        const senderSpan = document.createElement('span');
+        senderSpan.className = 'task-sender';
+        senderSpan.style.cssText = 'color:var(--muted);font-size:11px;margin-left:8px;font-family:"DM Mono",monospace;text-transform:none;';
+        senderSpan.textContent = `by ${task.hostUsername}`;
+        p.appendChild(senderSpan);
+    }
     copy.appendChild(p);
     const strong = document.createElement('strong');
     strong.textContent = task.filename;
@@ -66,23 +73,51 @@ function openTaskDetails(task) {
     document.getElementById('modal-title').textContent = task.title;
     document.getElementById('modal-file').textContent = task.filename;
     document.getElementById('modal-status').textContent = task.status;
+    const modalHost = document.getElementById('modal-host');
+    if (modalHost) modalHost.textContent = task.hostUsername || (currentView === 'hosted' ? 'You' : 'Unknown');
     document.getElementById('modal-condition').textContent = task.condition;
     document.getElementById('modal-solution-row').hidden = !task.gameSolution;
     document.getElementById('modal-solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
-    document.getElementById('modal-link').value = localizedPath(task.userUrl.replace(location.origin, ''));
-    document.getElementById('open-task-link').href = localizedPath(task.userUrl.replace(location.origin, ''));
+
+    // Complete absolute HTTPS share URL
+    const relativeUrl = localizedPath(task.userUrl ? task.userUrl.replace(location.origin, '') : '');
+    const cleanPath = relativeUrl.startsWith('/') ? relativeUrl : `/${relativeUrl}`;
+    const fullShareUrl = `${location.origin}${cleanPath}`;
+    document.getElementById('modal-link').value = fullShareUrl;
+    document.getElementById('open-task-link').href = fullShareUrl;
+
     const defuseBtn = document.getElementById('modal-defuse-btn');
+    const removeFileBtn = document.getElementById('modal-remove-file-btn');
     const abortBtn = document.getElementById('modal-abort-btn');
+
     if (defuseBtn) {
-        const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;
-        defuseBtn.hidden = !isHostedDefused;
-        defuseBtn.textContent = 'Remove the file from the server';
+        const canHostDefuse = currentView === 'hosted' && task.status === 'active' && task.hostToken;
+        defuseBtn.hidden = !canHostDefuse;
+        defuseBtn.textContent = 'Defuse challenge (Unlock file)';
         defuseBtn.onclick = async () => {
-            if (!confirm('Warning: this permanently removes the defused file from the server and sets its availability timer to 00:00:00. Continue?')) return;
+            if (!confirm('Defuse this challenge and unlock the file for the recipient?')) return;
             defuseBtn.disabled = true;
+            const res = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
+            if (!res.ok) {
+                defuseBtn.disabled = false;
+                const errData = await res.json().catch(() => ({}));
+                alert(errData.error || 'The challenge could not be defused.');
+                return;
+            }
+            alert('Challenge defused! The file is now unlocked for the recipient.');
+            closeTaskDetails();
+            await loadDashboard();
+        };
+    }
+    if (removeFileBtn) {
+        const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;
+        removeFileBtn.hidden = !isHostedDefused;
+        removeFileBtn.onclick = async () => {
+            if (!confirm('Warning: this permanently removes the defused file from the server and sets its availability timer to 00:00:00. Continue?')) return;
+            removeFileBtn.disabled = true;
             const response = await fetch(`/api/tasks/${task.id}/remove-file`, { method: 'POST' });
             if (!response.ok) {
-                defuseBtn.disabled = false;
+                removeFileBtn.disabled = false;
                 const result = await response.json().catch(() => ({}));
                 alert(result.error || 'The file could not be removed from the server.');
                 return;

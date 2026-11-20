@@ -35,6 +35,8 @@ function render(nextTask) {
         return;
     }
     taskPanel.hidden = false;
+    const senderPill = document.getElementById('sender-pill');
+    if (senderPill) senderPill.textContent = task.hostUsername ? `• by ${task.hostUsername}` : '';
     document.getElementById('condition').textContent = task.condition;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs);
     document.getElementById('game-countdown').textContent = formatDuration(task.remainingMs);

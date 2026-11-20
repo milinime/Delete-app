@@ -197,6 +197,7 @@
             <h2 id="modal-title"></h2>
             <div class="modal-details">
                 <span>File <b id="modal-file"></b></span>
+                <span>Initiator <b id="modal-host"></b></span>
                 <span>Status <b id="modal-status"></b></span>
                 <span>Condition <b id="modal-condition"></b></span>
                 <span id="modal-solution-row" hidden>Combination lock solution <b id="modal-solution"></b></span>
@@ -205,7 +206,8 @@
             <div class="modal-actions">
                 <button id="copy-task-link" class="button" type="button">Copy link</button>
                 <a id="open-task-link" class="button secondary" href="#" target="_blank" rel="noopener">Open link</a>
-                <button id="modal-defuse-btn" class="button secondary" type="button" hidden>Defuse the file</button>
+                <button id="modal-defuse-btn" class="button launch" type="button" hidden>Defuse challenge (Unlock file)</button>
+                <button id="modal-remove-file-btn" class="button secondary" type="button" hidden>Remove file from server</button>
                 <button id="modal-abort-btn" class="button danger abort-task" type="button" hidden>Abort challenge</button>
             </div>
         </div>
