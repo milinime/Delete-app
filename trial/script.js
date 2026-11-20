@@ -208,10 +208,11 @@ function showWinState() {
     playDefusalChime();
     panel.hidden = true;
     winCard.hidden = false;
-    const rewardImg = document.getElementById('reward-img');
     const downloadBtn = document.getElementById('download-reward-btn');
-    rewardImg.src = `/api/trial/${encodeURIComponent(token)}/reward?t=${Date.now()}`;
-    downloadBtn.href = `/api/trial/${encodeURIComponent(token)}/reward?download=1`;
+    const viewBtn = document.getElementById('view-reward-btn');
+    const rewardUrl = `/api/trial/${encodeURIComponent(token)}/reward`;
+    if (downloadBtn) downloadBtn.href = `${rewardUrl}?download=1`;
+    if (viewBtn) viewBtn.href = rewardUrl;
 }
 
 function showFailState() {

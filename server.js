@@ -18,7 +18,7 @@ const logFile = path.resolve(process.env.SAVE_THE_FILE_LOG_FILE || path.join(roo
 const feedbackDir = path.resolve(process.env.SAVE_THE_FILE_FEEDBACK_DIR || path.join(rootDir, 'feedback'));
 const publicBaseUrl = String(process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
 const rateBuckets = new Map();
-const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md', 'Spongebobhome.jpg']);
+const sensitiveNames = new Set(['.env', 'atlas-credentials.env', 'server.js', 'moderation.js', 'package.json', 'package-lock.json', 'README.md', 'AGENTS.md', 'congratulations.pdf']);
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
     'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'sharklasers.com',
     'tempmail.com', 'throwawaymail.com', 'yopmail.com', 'trashmail.com',
@@ -610,25 +610,53 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
     }
 });
 
+const loginCooldowns = new Map();
+function loginIntervalCheck(req, res, next) {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    const lastAttempt = loginCooldowns.get(ip) || 0;
+    const elapsed = now - lastAttempt;
+    if (elapsed < 5000) {
+        const remaining = Math.ceil((5000 - elapsed) / 1000);
+        return json(res, 429, { error: `Please wait ${remaining}s before trying to log in again.` });
+    }
+    loginCooldowns.set(ip, now);
+    next();
+}
+
 app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        const email = String(req.body.email || '').trim().toLowerCase();
+        // Limit total accounts to 100 to prevent DDoS
+        const totalUsers = await mongoDb.collection('users').countDocuments();
+        if (totalUsers >= 100) {
+            return json(res, 403, { error: 'Server registration limit reached (maximum 100 accounts).' });
+        }
+
         const username = String(req.body.username || '').trim();
         const password = String(req.body.password || '');
-        const verification = await mongoDb.collection('verification_codes').findOne({
-            email,
-            verified: true,
-            expires_at: { $gt: Date.now() },
-        });
-        if (!verification || !/^\w{3,24}$/.test(username) || password.length < 8) {
-            return json(res, 400, { error: 'Verify your email, then choose a username and an 8+ character password.' });
+        if (!/^\w{3,24}$/.test(username) || password.length < 8) {
+            return json(res, 400, { error: 'Choose a username (3-24 characters) and an 8+ character password.' });
         }
+
         const pfpData = req.body.pfpData ? String(req.body.pfpData) : null;
-        if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) return json(res, 400, { error: 'Profile image is invalid or too large.' });
-        if (!(await isCleanText(username))) return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
-        const existing = await mongoDb.collection('users').findOne({ $or: [{ email }, { username }] });
-        if (existing) return json(res, 409, { error: 'That email or username is already in use.' });
+        if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) {
+            return json(res, 400, { error: 'Profile image is invalid or too large.' });
+        }
+        if (!(await isCleanText(username))) {
+            return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
+        }
+
+        const existing = await mongoDb.collection('users').findOne({
+            username: { $regex: new RegExp(`^${username}$`, 'i') }
+        });
+        if (existing) return json(res, 409, { error: 'That username is already taken. Please choose another.' });
+
+        let email = req.body.email ? String(req.body.email).trim().toLowerCase() : `${username.toLowerCase()}@savethefile.local`;
+        const existingEmail = await mongoDb.collection('users').findOne({ email });
+        if (existingEmail) {
+            email = `${username.toLowerCase()}_${Date.now()}@savethefile.local`;
+        }
 
         const newId = await getNextId('users');
         const newUser = {
@@ -646,8 +674,8 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
             user_id: newId,
             expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
         });
-        await mongoDb.collection('verification_codes').deleteOne({ email });
         setSession(res, sessionToken);
+        logEvent('USER_REGISTERED', { id: newId, username });
         return json(res, 201, { user: userProfile(newUser) });
     } catch (error) {
         console.error('register error:', error);
@@ -656,12 +684,15 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
     }
 });
 
-app.post('/api/auth/login', rateLimit('auth-login', 20, 15 * 60 * 1000), async (req, res) => {
+app.post('/api/auth/login', loginIntervalCheck, rateLimit('auth-login', 20, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
         const loginStr = String(req.body.login || '').trim();
         const account = await mongoDb.collection('users').findOne({
-            $or: [{ email: loginStr.toLowerCase() }, { username: loginStr }],
+            $or: [
+                { username: { $regex: new RegExp(`^${loginStr}$`, 'i') } },
+                { email: loginStr.toLowerCase() }
+            ],
         });
         if (!account || !(await bcrypt.compare(String(req.body.password || ''), account.password_hash))) {
             return json(res, 401, { error: 'Login details are incorrect.' });
@@ -673,8 +704,13 @@ app.post('/api/auth/login', rateLimit('auth-login', 20, 15 * 60 * 1000), async (
             expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
         });
         setSession(res, sessionToken);
+        logEvent('USER_LOGGED_IN', { id: account.id, username: account.username });
         return json(res, 200, { user: userProfile(account) });
-    } catch (error) { return json(res, 500, { error: 'Could not log in.' }); }
+    } catch (error) {
+        console.error('login error:', error);
+        logEvent('AUTH_LOGIN_ERROR', { error: error.message });
+        return json(res, 500, { error: 'Could not log in.' });
+    }
 });
 
 app.post('/api/auth/logout', async (req, res) => {
@@ -1281,14 +1317,14 @@ app.post('/api/trial/start', rateLimit('trial-start', 15, 15 * 60 * 1000), async
         const trial = {
             token: trialToken,
             host: 'Main Server',
-            title: 'Protocol: Submarine Asset',
-            filename: 'Spongebobhome.jpg',
+            title: 'Protocol: Reward Asset',
+            filename: 'congratulations.pdf',
             secret,
             status: 'active',
             createdAt: now,
             expiresAt: now + durationMs,
             purgeAt,
-            hint: 'Three secret digits protect the submarine home. Analyze the server clues carefully.',
+            hint: 'Three secret digits unlock the congratulatory reward document. Analyze the server clues carefully.',
             attempts: [],
             defusedAt: null,
         };
@@ -1403,7 +1439,7 @@ app.post('/api/trial/:token/guess', rateLimit('trial-guess', 60, 15 * 60 * 1000)
         logEvent('TRIAL_DEFUSED', { token: trial.token, attempts: trial.attempts.length });
         return json(res, 200, {
             won: true,
-            message: "Well done ! here's your reward. You might receive later other files to save but for now enjoy this submarine home :)",
+            message: "Well done ! here's your reward. You might receive later other files to save but for now enjoy your achievement :)",
             rewardUrl: `/api/trial/${trial.token}/reward`,
             remainingMs: Math.max(0, trial.expiresAt - now),
         });
@@ -1422,19 +1458,19 @@ app.get('/api/trial/:token/reward', async (req, res) => {
         return json(res, 403, { error: 'Access denied. The file is locked until defused.' });
     }
 
-    const rewardPath = path.join(rootDir, 'Spongebobhome.jpg');
+    const rewardPath = path.join(rootDir, 'congratulations.pdf');
     if (!fs.existsSync(rewardPath)) {
         return json(res, 404, { error: 'Reward file missing on server.' });
     }
 
     if (req.query.download === '1') {
-        res.setHeader('Content-Disposition', 'attachment; filename="Spongebobhome.jpg"');
+        res.setHeader('Content-Disposition', 'attachment; filename="congratulations.pdf"');
     } else {
-        res.setHeader('Content-Disposition', 'inline; filename="Spongebobhome.jpg"');
+        res.setHeader('Content-Disposition', 'inline; filename="congratulations.pdf"');
     }
-    res.setHeader('Content-Type', 'image/jpeg');
-    const imageStream = fs.createReadStream(rewardPath);
-    return imageStream.pipe(res);
+    res.setHeader('Content-Type', 'application/pdf');
+    const pdfStream = fs.createReadStream(rewardPath);
+    return pdfStream.pipe(res);
 });
 
 app.use((err, req, res, next) => {
