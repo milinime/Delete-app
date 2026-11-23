@@ -52,13 +52,26 @@ function formatDuration(seconds) {
     return `${hours}:${minutes}:${remaining}`;
 }
 
+function toAbsoluteShareUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        let pathAndQuery = parsed.pathname + parsed.search + parsed.hash;
+        if (!pathAndQuery.startsWith('/')) pathAndQuery = '/' + pathAndQuery;
+        const localized = typeof localizedPath === 'function' ? localizedPath(pathAndQuery) : pathAndQuery;
+        const cleanPath = localized.startsWith('/') ? localized : `/${localized}`;
+        return `${window.location.origin}${cleanPath}`;
+    } catch (_) {
+        const clean = String(rawUrl).startsWith('/') ? rawUrl : `/${rawUrl}`;
+        return `${window.location.origin}${clean}`;
+    }
+}
+
 function renderTask(nextTask) {
     task = nextTask;
     document.getElementById('countdown').textContent = formatDuration(task.remainingMs / 1000);
     document.getElementById('live-condition').textContent = task.condition;
-    const relativeUrl = localizedPath(task.userUrl ? task.userUrl.replace(location.origin, '') : '');
-    const cleanPath = relativeUrl.startsWith('/') ? relativeUrl : `/${relativeUrl}`;
-    document.getElementById('user-link').value = `${location.origin}${cleanPath}`;
+    document.getElementById('user-link').value = toAbsoluteShareUrl(task.userUrl);
     document.getElementById('solution-card').hidden = !task.gameSolution;
     document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
     if (task.status === 'defused') {

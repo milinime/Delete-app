@@ -7,6 +7,20 @@ let currentView = 'awaiting';
 function formatTime(milliseconds) { const total = Math.max(0, Math.floor(milliseconds / 1000)); return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`; }
 function currentTasks() { return dashboardData?.[currentView] || []; }
 function updateCounts() { document.getElementById('awaiting-count').textContent = dashboardData.awaiting.length; document.getElementById('hosted-count').textContent = dashboardData.hosted.length; }
+function toAbsoluteShareUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+        const parsed = new URL(rawUrl, window.location.origin);
+        let pathAndQuery = parsed.pathname + parsed.search + parsed.hash;
+        if (!pathAndQuery.startsWith('/')) pathAndQuery = '/' + pathAndQuery;
+        const localized = typeof localizedPath === 'function' ? localizedPath(pathAndQuery) : pathAndQuery;
+        const cleanPath = localized.startsWith('/') ? localized : `/${localized}`;
+        return `${window.location.origin}${cleanPath}`;
+    } catch (_) {
+        const clean = String(rawUrl).startsWith('/') ? rawUrl : `/${rawUrl}`;
+        return `${window.location.origin}${clean}`;
+    }
+}
 function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}:${task.hostUsername || ''}`).join('|'); }
 function createTaskCard(task) {
     const article = document.createElement('article');
@@ -20,11 +34,12 @@ function createTaskCard(task) {
     copy.className = 'task-copy';
     const p = document.createElement('p');
     p.textContent = task.title;
-    if (task.hostUsername) {
+    const senderName = task.hostUsername || (currentView === 'hosted' ? t('You') : null);
+    if (senderName) {
         const senderSpan = document.createElement('span');
         senderSpan.className = 'task-sender';
-        senderSpan.style.cssText = 'color:var(--muted);font-size:11px;margin-left:8px;font-family:"DM Mono",monospace;text-transform:none;';
-        senderSpan.textContent = `${t('by')} ${task.hostUsername}`;
+        senderSpan.style.cssText = 'color:var(--acid);font-size:11px;margin-left:8px;font-family:"DM Mono",monospace;text-transform:none;font-weight:600;letter-spacing:normal;';
+        senderSpan.textContent = currentView === 'hosted' ? `• ${t('Sent by you')}` : `• ${t('Sent by')} ${senderName}`;
         p.appendChild(senderSpan);
     }
     copy.appendChild(p);
@@ -80,9 +95,7 @@ function openTaskDetails(task) {
     document.getElementById('modal-solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
 
     // Complete absolute HTTPS share URL
-    const relativeUrl = localizedPath(task.userUrl ? task.userUrl.replace(location.origin, '') : '');
-    const cleanPath = relativeUrl.startsWith('/') ? relativeUrl : `/${relativeUrl}`;
-    const fullShareUrl = `${location.origin}${cleanPath}`;
+    const fullShareUrl = toAbsoluteShareUrl(task.userUrl);
     document.getElementById('modal-link').value = fullShareUrl;
     document.getElementById('open-task-link').href = fullShareUrl;
 
@@ -95,16 +108,16 @@ function openTaskDetails(task) {
         defuseBtn.hidden = !canHostDefuse;
         defuseBtn.textContent = t('Defuse challenge (Unlock file)');
         defuseBtn.onclick = async () => {
-            if (!confirm('Defuse this challenge and unlock the file for the recipient?')) return;
+            if (!confirm(t('Defuse this challenge and unlock the file for the recipient?'))) return;
             defuseBtn.disabled = true;
             const res = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
             if (!res.ok) {
                 defuseBtn.disabled = false;
                 const errData = await res.json().catch(() => ({}));
-                alert(errData.error || 'The challenge could not be defused.');
+                alert(errData.error || t('The challenge could not be defused.'));
                 return;
             }
-            alert('Challenge defused! The file is now unlocked for the recipient.');
+            alert(t('Challenge defused! The file is now unlocked for the recipient.'));
             closeTaskDetails();
             await loadDashboard();
         };
