@@ -113,7 +113,6 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader(
         'Content-Security-Policy',
         [
@@ -123,7 +122,7 @@ app.use((req, res, next) => {
             "font-src 'self' https://fonts.gstatic.com",
             "img-src 'self' data: blob:",
             "connect-src 'self'",
-            "frame-ancestors 'self'",
+            "frame-ancestors 'self' https://*.itch.io https://itch.io https://*.hwcdn.net https://*.itch.zone",
             "base-uri 'self'",
             "form-action 'self'",
         ].join('; ')
@@ -395,13 +394,15 @@ function requireUser(handler) {
 }
 
 function setSession(res, sessionToken) {
-    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=604800`);
+    const isProd = process.env.NODE_ENV === 'production' || Boolean(publicBaseUrl.startsWith('https'));
+    const cookieFlags = isProd ? '; Secure; SameSite=None' : '; SameSite=Lax';
+    res.setHeader('Set-Cookie', `session=${sessionToken}; HttpOnly${cookieFlags}; Path=/; Max-Age=604800`);
 }
 
 function clearSession(res) {
-    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `session=; HttpOnly${secure}; SameSite=Strict; Path=/; Max-Age=0`);
+    const isProd = process.env.NODE_ENV === 'production' || Boolean(publicBaseUrl.startsWith('https'));
+    const cookieFlags = isProd ? '; Secure; SameSite=None' : '; SameSite=Lax';
+    res.setHeader('Set-Cookie', `session=; HttpOnly${cookieFlags}; Path=/; Max-Age=0`);
 }
 
 function userProfile(user) {
