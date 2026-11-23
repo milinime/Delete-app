@@ -661,10 +661,10 @@ function loginIntervalCheck(req, res, next) {
 app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        // Limit total accounts to 100 to prevent DDoS
+        // Limit total accounts to 1000 to prevent DDoS
         const totalUsers = await mongoDb.collection('users').countDocuments();
-        if (totalUsers >= 100) {
-            return json(res, 403, { error: 'Server registration limit reached (maximum 100 accounts).' });
+        if (totalUsers >= 1000) {
+            return json(res, 403, { error: 'Server registration limit reached (maximum 1000 accounts).' });
         }
 
         const username = String(req.body.username || '').trim();
@@ -1589,6 +1589,31 @@ const staticServer = http.createServer(async (req, res) => {
     const localeMatch = requestPath.match(/^\/(en|fr|de)(?=\/|$)/);
     const locale = localeMatch ? localeMatch[1] : null;
     const assetPath = localeMatch ? requestPath.slice(localeMatch[0].length) || '/' : requestPath;
+
+    // Forbid requesting raw code/scripts via localized routes (e.g. /en/homepage/script.js)
+    const rawExt = path.extname(assetPath).toLowerCase();
+    const isCodeOrDataFile = ['.js', '.json', '.map', '.ts', '.md', '.txt', '.py', '.sh', '.yml', '.yaml', '.sql', '.sqlite'].includes(rawExt);
+    if (localeMatch && isCodeOrDataFile) {
+        sendNotFound(res);
+        return;
+    }
+
+    // Forbid displaying raw script/data files directly in the browser address bar
+    const isDirectBrowserNavigation =
+        req.headers['sec-fetch-dest'] === 'document' ||
+        req.headers['sec-fetch-mode'] === 'navigate' ||
+        (req.headers.accept && req.headers.accept.startsWith('text/html'));
+    if (isCodeOrDataFile && isDirectBrowserNavigation) {
+        sendNotFound(res);
+        return;
+    }
+
+    // Never serve source map files
+    if (rawExt === '.map') {
+        sendNotFound(res);
+        return;
+    }
+
     const requestedPath = path.resolve(rootDir, `.${assetPath}`);
     if (requestedPath !== rootDir && !requestedPath.startsWith(`${rootDir}${path.sep}`)) {
         sendNotFound(res);
@@ -1627,12 +1652,27 @@ const staticServer = http.createServer(async (req, res) => {
         }
 
         let content = fs.readFileSync(filePath);
-        const contentType = contentTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-        if (path.extname(filePath).toLowerCase() === '.html') {
+        const ext = path.extname(filePath).toLowerCase();
+        const contentType = contentTypes[ext] || 'application/octet-stream';
+        const headers = {
+            'Content-Type': contentType,
+            'X-Content-Type-Options': 'nosniff',
+        };
+        if (ext === '.js') {
+            headers['X-SourceMap'] = '';
+            headers['SourceMap'] = '';
+            headers['Cache-Control'] = 'no-cache';
+            const stringContent = content.toString('utf8');
+            if (stringContent.includes('sourceMappingURL')) {
+                content = Buffer.from(stringContent.replace(/\/\/#\s*sourceMappingURL=[^\s]+/g, ''));
+            }
+        }
+        if (ext === '.html') {
+            headers['Content-Security-Policy'] = "frame-ancestors 'self' https://*.itch.io https://itch.io https://*.hwcdn.net;";
             const connectionAssets = `<link rel="stylesheet" href="/connection.css"><link rel="stylesheet" href="/locale.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = ${JSON.stringify(locale || 'en')};</script><script src="/locale.js"></script>`;
             content = Buffer.from(content.toString('utf8').replace('</head>', `${connectionAssets}</head>`));
         }
-        res.writeHead(200, { 'Content-Type': contentType });
+        res.writeHead(200, headers);
         res.end(content);
     } catch (err) {
         if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {

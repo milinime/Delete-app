@@ -12,3 +12,7 @@ feedback/
 
 # Local tooling (feedback reader holds a Mongo URI field)
 tools/feedback_reader.py
+
+# Itch.io game package & build output
+itch-game/
+itch-game.zip

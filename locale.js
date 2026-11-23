@@ -87,7 +87,7 @@
         // Auth page
         'Sign in | Save The File': 'Connexion | Save The File',
         'Enter your username and password to access the console.': 'Entrez votre nom d’utilisateur et votre mot de passe pour accéder à la console.',
-        'No email verification required. Server capacity is capped at 100 accounts.': 'Aucune vérification d’e-mail requise. La capacité du serveur est limitée à 100 comptes.',
+        'No email verification required. Server capacity is capped at 1000 accounts.': 'Aucune vérification d’e-mail requise. La capacité du serveur est limitée à 1000 comptes.',
         '3-24 characters (letters, numbers, _)': '3-24 caractères (lettres, chiffres, _)',
         'At least 8 characters': 'Au moins 8 caractères',
         // Homepage guest carousel
@@ -186,7 +186,7 @@
         // Auth page
         'Sign in | Save The File': 'Anmelden | Save The File',
         'Enter your username and password to access the console.': 'Gib deinen Benutzernamen und dein Passwort ein, um die Konsole zu öffnen.',
-        'No email verification required. Server capacity is capped at 100 accounts.': 'Keine E-Mail-Bestätigung nötig. Die Serverkapazität ist auf 100 Konten begrenzt.',
+        'No email verification required. Server capacity is capped at 1000 accounts.': 'Keine E-Mail-Bestätigung nötig. Die Serverkapazität ist auf 1000 Konten begrenzt.',
         '3-24 characters (letters, numbers, _)': '3-24 Zeichen (Buchstaben, Zahlen, _)',
         'At least 8 characters': 'Mindestens 8 Zeichen',
         // Homepage guest carousel
