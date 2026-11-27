@@ -5,8 +5,8 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const multer = require('multer');
-const { MongoClient } = require('mongodb');
 const { createClient } = require('@supabase/supabase-js');
+const { createDb } = require('./lib/supabase_db');
 const bcrypt = require('bcryptjs');
 const { isCleanText } = require('./moderation');
 
@@ -65,44 +65,20 @@ async function initSupabaseStorage() {
     }
 }
 
-// MongoDB database connection
-const mongoUri = process.env.MONGODB_URI;
-let mongoClient = null;
-let mongoDb = null;
+// Supabase Database Connection
+const db = supabase ? createDb(supabase) : null;
 
 const dbReady = (async () => {
-    if (!mongoUri) {
-        throw new Error('MONGODB_URI is required. Please set it in your .env or environment variables.');
+    if (!supabase || !db) {
+        throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.');
     }
-    mongoClient = new MongoClient(mongoUri);
-    await mongoClient.connect();
-    mongoDb = mongoClient.db('filemanager');
-
-    await Promise.all([
-        mongoDb.collection('users').createIndex({ email: 1 }, { unique: true }),
-        mongoDb.collection('users').createIndex({ username: 1 }, { unique: true }),
-        mongoDb.collection('verification_codes').createIndex({ email: 1 }, { unique: true }),
-        mongoDb.collection('sessions').createIndex({ token: 1 }, { unique: true }),
-        mongoDb.collection('sessions').createIndex({ expires_at: 1 }),
-        mongoDb.collection('tasks').createIndex({ host_token: 1 }, { unique: true }),
-        mongoDb.collection('tasks').createIndex({ user_token: 1 }, { unique: true }),
-        mongoDb.collection('tasks').createIndex({ host_user_id: 1 }),
-        mongoDb.collection('tasks').createIndex({ expires_at: 1, status: 1 }),
-        mongoDb.collection('task_recipients').createIndex({ task_id: 1, user_id: 1 }, { unique: true }),
-        mongoDb.collection('user_stats').createIndex({ user_id: 1 }, { unique: true }),
-    ]).catch((err) => logEvent('INDEX_INIT_WARN', { error: err.message }));
-
     await initSupabaseStorage();
-    logEvent('DATABASE_CONNECTED', { provider: 'mongodb', db: 'filemanager' });
+    logEvent('DATABASE_CONNECTED', { provider: 'supabase' });
+    console.log('Connected to Supabase PostgreSQL database.');
 })();
 
 async function getNextId(sequenceName) {
-    const res = await mongoDb.collection('counters').findOneAndUpdate(
-        { _id: sequenceName },
-        { $inc: { seq: 1 } },
-        { upsert: true, returnDocument: 'after' }
-    );
-    return res.seq;
+    return db.getNextId(sequenceName);
 }
 
 const app = express();
@@ -315,29 +291,25 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
 }
 
 async function expireTasks() {
-    if (!mongoDb) return;
+    if (!db) return;
     const now = Date.now();
-    const expired = await mongoDb.collection('tasks').find({ status: 'active', expires_at: { $lte: now } }).toArray();
+    const expired = await db.tasks.findExpiredActive(now);
     for (const task of expired) {
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
     }
     for (const task of expired) {
-        const claimed = await mongoDb.collection('tasks').updateOne(
-            { id: task.id, status: 'active', expires_at: { $lte: now }, outcome_awarded: { $ne: 1 } },
-            { $set: { status: 'expired', resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, file_available: false, encrypted_path: '', outcome_awarded: 1 } }
-        );
-        if (!claimed.modifiedCount) continue;
-        await mongoDb.collection('user_stats').updateOne(
-            { user_id: task.host_user_id },
-            { $inc: { score: 20, ultimatums_posed: 1 } },
-            { upsert: true }
-        );
-        const recipient = await mongoDb.collection('task_recipients').findOne({ task_id: task.id });
+        const { modifiedCount } = await db.tasks.update(task.id, {
+            status: 'expired',
+            resolution_expires_at: now + 24 * 60 * 60 * 1000,
+            resolution_score: 20,
+            file_available: false,
+            encrypted_path: '',
+        }, { status: 'active' });
+        if (!modifiedCount) continue;
+        await db.user_stats.inc(task.host_user_id, { score: 20, ultimatums_posed: 1 });
+        const recipient = await db.task_recipients.findByTask(task.id);
         if (recipient) {
-            await mongoDb.collection('user_stats').updateOne(
-                { user_id: recipient.user_id },
-                { $inc: { defusal_failed: 1, score: -10 } }
-            );
+            await db.user_stats.inc(recipient.user_id, { defusal_failed: 1, score: -10 });
         }
         logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id });
     }
@@ -372,9 +344,9 @@ async function sessionUser(req) {
     const cookies = String(req.headers.cookie || '').split(';').map((item) => item.trim().split('='));
     const sessionToken = cookies.find(([name]) => name === 'session')?.[1];
     if (!sessionToken) return null;
-    const session = await mongoDb.collection('sessions').findOne({ token: sessionToken, expires_at: { $gt: Date.now() } });
+    const session = await db.sessions.findActive(sessionToken);
     if (!session) return null;
-    return mongoDb.collection('users').findOne({ id: session.user_id });
+    return db.users.findById(session.user_id);
 }
 
 function requireUser(handler) {
@@ -410,7 +382,7 @@ function userProfile(user) {
 }
 
 async function ensureStats(userId) {
-    let stats = await mongoDb.collection('user_stats').findOne({ user_id: userId });
+    let stats = await db.collection('user_stats').findOne({ user_id: userId });
     if (!stats) {
         stats = {
             user_id: userId,
@@ -423,8 +395,8 @@ async function ensureStats(userId) {
             defusal_failed: 0,
             ultimatums_posed: 0,
         };
-        await mongoDb.collection('user_stats').updateOne({ user_id: userId }, { $setOnInsert: stats }, { upsert: true });
-        stats = await mongoDb.collection('user_stats').findOne({ user_id: userId });
+        await db.collection('user_stats').updateOne({ user_id: userId }, { $setOnInsert: stats }, { upsert: true });
+        stats = await db.collection('user_stats').findOne({ user_id: userId });
     }
     const now = Date.now();
     let updated = false;
@@ -444,7 +416,7 @@ async function ensureStats(userId) {
         updated = true;
     }
     if (updated) {
-        await mongoDb.collection('user_stats').updateOne({ user_id: userId }, { $set: updateFields });
+        await db.collection('user_stats').updateOne({ user_id: userId }, { $set: updateFields });
     }
     return stats;
 }
@@ -464,20 +436,20 @@ function publicStats(stats) {
 
 async function taskByToken(tokenValue, column) {
     await expireTasksDebounced();
-    const task = await mongoDb.collection('tasks').findOne({ [column]: tokenValue });
+    const task = await db.collection('tasks').findOne({ [column]: tokenValue });
     if (!task) return null;
     if (task.status !== 'active' && task.resolution_expires_at && task.resolution_expires_at <= Date.now()) return null;
 
-    const host = await mongoDb.collection('users').findOne({ id: task.host_user_id });
+    const host = await db.collection('users').findOne({ id: task.host_user_id });
     task.host_username = host ? host.username : null;
     if (task.defused_by_user_id) {
-        const defuser = await mongoDb.collection('users').findOne({ id: task.defused_by_user_id });
+        const defuser = await db.collection('users').findOne({ id: task.defused_by_user_id });
         task.defused_by_username = defuser ? defuser.username : null;
     } else {
         task.defused_by_username = null;
     }
     if (task.downloaded_by_user_id) {
-        const downloader = await mongoDb.collection('users').findOne({ id: task.downloaded_by_user_id });
+        const downloader = await db.collection('users').findOne({ id: task.downloaded_by_user_id });
         task.downloaded_by_username = downloader ? downloader.username : null;
     }
     return task;
@@ -504,7 +476,7 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
             return json(res, 400, { error: 'Temporary or disposable email addresses are not permitted.' });
         }
 
-        const existingCode = await mongoDb.collection('verification_codes').findOne({ email });
+        const existingCode = await db.collection('verification_codes').findOne({ email });
         if (existingCode && existingCode.last_sent_at && (Date.now() - existingCode.last_sent_at < 60 * 1000)) {
             const secondsLeft = Math.ceil((60 * 1000 - (Date.now() - existingCode.last_sent_at)) / 1000);
             return json(res, 429, {
@@ -541,7 +513,7 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
             ? crypto.randomInt(100000, 1000000).toString()
             : null;
 
-        await mongoDb.collection('verification_codes').updateOne(
+        await db.collection('verification_codes').updateOne(
             { email },
             {
                 $set: {
@@ -578,7 +550,7 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
         const code = String(req.body.code || '').trim();
         if (!email || !code) return json(res, 400, { error: 'Enter your email and the 6-digit verification code.' });
 
-        const record = await mongoDb.collection('verification_codes').findOne({
+        const record = await db.collection('verification_codes').findOne({
             email,
             expires_at: { $gt: Date.now() },
         });
@@ -591,7 +563,7 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
             return json(res, 429, { error: 'Too many incorrect attempts. Please request a new verification code.' });
         }
 
-        await mongoDb.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
+        await db.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
 
         let verified = false;
         if (supabase && record.method === 'supabase') {
@@ -613,16 +585,16 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
             return json(res, 400, { error: 'That verification code is invalid or expired.' });
         }
 
-        await mongoDb.collection('verification_codes').updateOne(
+        await db.collection('verification_codes').updateOne(
             { email },
             { $set: { verified: true, verified_at: Date.now() } }
         );
 
-        const existingUser = await mongoDb.collection('users').findOne({ email });
+        const existingUser = await db.collection('users').findOne({ email });
         let loggedIn = false;
         if (existingUser && req.body.loginDirect) {
             const sessionToken = token();
-            await mongoDb.collection('sessions').insertOne({
+            await db.collection('sessions').insertOne({
                 token: sessionToken,
                 user_id: existingUser.id,
                 expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -663,7 +635,7 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
     try {
         await dbReady;
         // Limit total accounts to 1000 to prevent DDoS
-        const totalUsers = await mongoDb.collection('users').countDocuments();
+        const totalUsers = await db.collection('users').countDocuments();
         if (totalUsers >= 1000) {
             return json(res, 403, { error: 'Server registration limit reached (maximum 1000 accounts).' });
         }
@@ -682,13 +654,13 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
             return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
         }
 
-        const existing = await mongoDb.collection('users').findOne({
+        const existing = await db.collection('users').findOne({
             username: { $regex: new RegExp(`^${username}$`, 'i') }
         });
         if (existing) return json(res, 409, { error: 'That username is already taken. Please choose another.' });
 
         let email = req.body.email ? String(req.body.email).trim().toLowerCase() : `${username.toLowerCase()}@savethefile.local`;
-        const existingEmail = await mongoDb.collection('users').findOne({ email });
+        const existingEmail = await db.collection('users').findOne({ email });
         if (existingEmail) {
             email = `${username.toLowerCase()}_${Date.now()}@savethefile.local`;
         }
@@ -702,9 +674,9 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
             pfp_data: pfpData,
             created_at: Date.now(),
         };
-        await mongoDb.collection('users').insertOne(newUser);
+        await db.collection('users').insertOne(newUser);
         const sessionToken = token();
-        await mongoDb.collection('sessions').insertOne({
+        await db.collection('sessions').insertOne({
             token: sessionToken,
             user_id: newId,
             expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -723,7 +695,7 @@ app.post('/api/auth/login', loginIntervalCheck, rateLimit('auth-login', 20, 15 *
     try {
         await dbReady;
         const loginStr = String(req.body.login || '').trim();
-        const account = await mongoDb.collection('users').findOne({
+        const account = await db.collection('users').findOne({
             $or: [
                 { username: { $regex: new RegExp(`^${loginStr}$`, 'i') } },
                 { email: loginStr.toLowerCase() }
@@ -733,7 +705,7 @@ app.post('/api/auth/login', loginIntervalCheck, rateLimit('auth-login', 20, 15 *
             return json(res, 401, { error: 'Login details are incorrect.' });
         }
         const sessionToken = token();
-        await mongoDb.collection('sessions').insertOne({
+        await db.collection('sessions').insertOne({
             token: sessionToken,
             user_id: account.id,
             expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
@@ -752,7 +724,7 @@ app.post('/api/auth/logout', async (req, res) => {
     try {
         const cookies = String(req.headers.cookie || '').split(';').map((item) => item.trim().split('='));
         const sessionToken = cookies.find(([name]) => name === 'session')?.[1];
-        if (sessionToken) await mongoDb.collection('sessions').deleteOne({ token: sessionToken });
+        if (sessionToken) await db.collection('sessions').deleteOne({ token: sessionToken });
         clearSession(res);
         return json(res, 200, { loggedOut: true });
     } catch (error) { return json(res, 500, { error: 'Could not log out.' }); }
@@ -763,28 +735,28 @@ app.get('/api/auth/me', requireUser(async (req, res) => json(res, 200, { user: u
 app.get('/api/dashboard', requireUser(async (req, res) => {
     await expireTasksDebounced();
     const stats = await ensureStats(req.user.id);
-    const hosted = await mongoDb.collection('tasks').find({ host_user_id: req.user.id }).sort({ created_at: -1 }).toArray();
+    const hosted = await db.collection('tasks').find({ host_user_id: req.user.id }).sort({ created_at: -1 }).toArray();
     for (const t of hosted) {
         t.host_username = req.user.username;
         if (t.defused_by_user_id) {
-            const defuser = await mongoDb.collection('users').findOne({ id: t.defused_by_user_id });
+            const defuser = await db.collection('users').findOne({ id: t.defused_by_user_id });
             t.defused_by_username = defuser ? defuser.username : null;
         }
     }
 
-    const recipientLinks = await mongoDb.collection('task_recipients').find({ user_id: req.user.id }).toArray();
+    const recipientLinks = await db.collection('task_recipients').find({ user_id: req.user.id }).toArray();
     const taskIds = recipientLinks.map((r) => r.task_id);
     let awaiting = [];
     if (taskIds.length) {
-        awaiting = await mongoDb.collection('tasks').find({
+        awaiting = await db.collection('tasks').find({
             id: { $in: taskIds },
             host_user_id: { $ne: req.user.id },
         }).sort({ created_at: -1 }).toArray();
         for (const t of awaiting) {
-            const host = await mongoDb.collection('users').findOne({ id: t.host_user_id });
+            const host = await db.collection('users').findOne({ id: t.host_user_id });
             t.host_username = host ? host.username : null;
             if (t.defused_by_user_id) {
-                const defuser = await mongoDb.collection('users').findOne({ id: t.defused_by_user_id });
+                const defuser = await db.collection('users').findOne({ id: t.defused_by_user_id });
                 t.defused_by_username = defuser ? defuser.username : null;
             }
         }
@@ -812,7 +784,7 @@ app.post('/api/feedback', requireUser(async (req, res) => {
         email: req.user.email,
         feedback,
     };
-    await mongoDb.collection('feedback').insertOne(record).catch(() => {});
+    await db.collection('feedback').insertOne(record).catch(() => {});
     const safeUsername = req.user.username.replace(/[^A-Za-z0-9_-]/g, '_');
     const fileName = `${safeUsername}-${date.replace(/[^0-9]/g, '')}-${crypto.randomBytes(6).toString('hex')}.json`;
     try {
@@ -888,9 +860,9 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
         download_count: 0,
     };
     try {
-        await mongoDb.collection('tasks').insertOne(task);
+        await db.collection('tasks').insertOne(task);
         const remaining = stats.deploy_remaining - 1;
-        await mongoDb.collection('user_stats').updateOne(
+        await db.collection('user_stats').updateOne(
             { user_id: req.user.id },
             {
                 $set: {
@@ -923,7 +895,7 @@ app.post('/api/host/tasks/:token/defuse', requireUser(async (req, res) => {
 
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
-        await mongoDb.collection('tasks').updateOne(
+        await db.collection('tasks').updateOne(
             { id: task.id, status: 'active' },
             {
                 $set: {
@@ -959,7 +931,7 @@ app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
     if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
     if (task.status !== 'active') return json(res, 409, { error: 'Only active challenges can be aborted.' });
     const now = Date.now();
-    const updated = await mongoDb.collection('tasks').updateOne(
+    const updated = await db.collection('tasks').updateOne(
         { id: task.id, status: 'active' },
         {
             $set: {
@@ -973,7 +945,7 @@ app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
     );
     if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already changed.' });
     await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
-    await mongoDb.collection('user_stats').updateOne(
+    await db.collection('user_stats').updateOne(
         { user_id: req.user.id },
         { $inc: { score: -15 } },
         { upsert: true }
@@ -984,29 +956,29 @@ app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
 
 app.delete('/api/tasks/:id', requireUser(async (req, res) => {
     const taskId = Number(req.params.id) || req.params.id;
-    const task = await mongoDb.collection('tasks').findOne({ $or: [{ id: taskId }, { id: req.params.id }, { id: Number(req.params.id) || 0 }] });
+    const task = await db.collection('tasks').findOne({ $or: [{ id: taskId }, { id: req.params.id }, { id: Number(req.params.id) || 0 }] });
     if (!task || !['expired', 'defused', 'aborted'].includes(task.status)) return json(res, 409, { error: 'Only resolved challenges can be deleted.' });
-    const recipient = await mongoDb.collection('task_recipients').findOne({ task_id: task.id, user_id: req.user.id });
+    const recipient = await db.collection('task_recipients').findOne({ task_id: task.id, user_id: req.user.id });
     if (task.host_user_id !== req.user.id && !recipient) return json(res, 404, { error: 'Task not found.' });
     await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
-    await mongoDb.collection('task_recipients').deleteMany({ task_id: task.id });
-    await mongoDb.collection('tasks').deleteOne({ id: task.id });
+    await db.collection('task_recipients').deleteMany({ task_id: task.id });
+    await db.collection('tasks').deleteOne({ id: task.id });
     return json(res, 200, { deleted: true });
 }));
 
 app.post('/api/tasks/:id/remove-file', requireUser(async (req, res) => {
     const taskId = Number(req.params.id) || req.params.id;
-    const task = await mongoDb.collection('tasks').findOne({ $or: [{ id: taskId }, { id: req.params.id }, { id: Number(req.params.id) || 0 }] });
+    const task = await db.collection('tasks').findOne({ $or: [{ id: taskId }, { id: req.params.id }, { id: Number(req.params.id) || 0 }] });
     if (!task || task.status !== 'defused') return json(res, 409, { error: 'Only defused files can be removed.' });
-    const recipient = await mongoDb.collection('task_recipients').findOne({ task_id: task.id, user_id: req.user.id });
+    const recipient = await db.collection('task_recipients').findOne({ task_id: task.id, user_id: req.user.id });
     if (task.host_user_id !== req.user.id && !recipient) return json(res, 404, { error: 'Task not found.' });
     const removedAt = Date.now();
     await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
-    await mongoDb.collection('tasks').updateOne(
+    await db.collection('tasks').updateOne(
         { id: task.id },
         { $set: { resolution_expires_at: removedAt, resolved_remaining_ms: 0, file_available: false, encrypted_path: '' } }
     );
-    const host = await mongoDb.collection('users').findOne({ id: task.host_user_id });
+    const host = await db.collection('users').findOne({ id: task.host_user_id });
     task.host_username = host ? host.username : null;
     return json(res, 200, publicTask({ ...task, resolution_expires_at: removedAt, resolved_remaining_ms: 0, file_available: false }, requestBaseUrl(req), task.host_user_id === req.user.id));
 }));
@@ -1018,14 +990,14 @@ app.get('/api/user/tasks/:token', async (req, res) => {
         if (!task) return json(res, 404, { error: 'This task link is invalid.' });
         const user = await sessionUser(req);
         if (user && user.id !== task.host_user_id) {
-            await mongoDb.collection('task_recipients').updateOne(
+            await db.collection('task_recipients').updateOne(
                 { task_id: task.id, user_id: user.id },
                 { $set: { task_id: task.id, user_id: user.id } },
                 { upsert: true }
             );
         }
         if (!task.host_username) {
-            const host = await mongoDb.collection('users').findOne({ id: task.host_user_id });
+            const host = await db.collection('users').findOne({ id: task.host_user_id });
             task.host_username = host ? host.username : null;
         }
         return json(res, 200, publicTask(task, requestBaseUrl(req)));
@@ -1048,14 +1020,14 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
         }
         if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
 
-        await mongoDb.collection('task_recipients').updateOne(
+        await db.collection('task_recipients').updateOne(
             { task_id: task.id, user_id: user.id },
             { $set: { task_id: task.id, user_id: user.id } },
             { upsert: true }
         );
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
-        const updated = await mongoDb.collection('tasks').updateOne(
+        const updated = await db.collection('tasks').updateOne(
             { id: task.id, status: 'active' },
             {
                 $set: {
@@ -1070,12 +1042,12 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
 
-        await mongoDb.collection('user_stats').updateOne(
+        await db.collection('user_stats').updateOne(
             { user_id: user.id },
             { $inc: { score: 15, defusal_cleared: 1 } },
             { upsert: true }
         );
-        await mongoDb.collection('user_stats').updateOne(
+        await db.collection('user_stats').updateOne(
             { user_id: task.host_user_id },
             { $inc: { score: -15 } },
             { upsert: true }
@@ -1103,7 +1075,7 @@ app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 
         if (guess !== secret) return json(res, 200, { won: false, exact, misplaced });
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
-        const updated = await mongoDb.collection('tasks').updateOne(
+        const updated = await db.collection('tasks').updateOne(
             { id: task.id, status: 'active' },
             {
                 $set: {
@@ -1117,12 +1089,12 @@ app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 
             }
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
-        await mongoDb.collection('user_stats').updateOne(
+        await db.collection('user_stats').updateOne(
             { user_id: user.id },
             { $inc: { score: 15, defusal_cleared: 1 } },
             { upsert: true }
         );
-        await mongoDb.collection('user_stats').updateOne(
+        await db.collection('user_stats').updateOne(
             { user_id: task.host_user_id },
             { $inc: { score: -15 } },
             { upsert: true }
@@ -1210,20 +1182,20 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
         if (remaining <= 0) return json(res, 409, { error: 'No retries remain.' });
         const nextRemaining = remaining - 1;
         if (nextRemaining > 0) {
-            const updated = await mongoDb.collection('tasks').updateOne({ id: task.id, status: 'active', game_attempts_remaining: remaining }, { $set: { game_attempts_remaining: nextRemaining } });
+            const updated = await db.collection('tasks').updateOne({ id: task.id, status: 'active', game_attempts_remaining: remaining }, { $set: { game_attempts_remaining: nextRemaining } });
             if (!updated.modifiedCount) return json(res, 409, { error: 'The retry count changed. Try again.' });
             return json(res, 200, { exhausted: false, attemptsRemaining: nextRemaining });
         }
         const now = Date.now();
-        const updated = await mongoDb.collection('tasks').updateOne(
+        const updated = await db.collection('tasks').updateOne(
             { id: task.id, status: 'active', game_attempts_remaining: remaining },
             { $set: { status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '', outcome_awarded: 1 } }
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
-        await mongoDb.collection('task_recipients').updateOne({ task_id: task.id, user_id: user.id }, { $set: { task_id: task.id, user_id: user.id } }, { upsert: true });
-        await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: 20, ultimatums_posed: 1 } }, { upsert: true });
-        await mongoDb.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: -10, defusal_failed: 1 } }, { upsert: true });
+        await db.collection('task_recipients').updateOne({ task_id: task.id, user_id: user.id }, { $set: { task_id: task.id, user_id: user.id } }, { upsert: true });
+        await db.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: 20, ultimatums_posed: 1 } }, { upsert: true });
+        await db.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: -10, defusal_failed: 1 } }, { upsert: true });
         logEvent('GAME_FAILED', { taskId: task.id, game: task.game_type, userId: user.id });
         return json(res, 200, { exhausted: true, attemptsRemaining: 0, task: publicTask({ ...task, status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '' }, requestBaseUrl(req)) });
     } catch (error) { return json(res, 500, { error: 'The game could not record the failed attempt.' }); }
@@ -1247,13 +1219,13 @@ app.post('/api/user/tasks/:token/game/2048/complete', rateLimit('game-2048-compl
         if (!replay.won) return json(res, 400, { error: 'The completed board proof does not reach 2048.' });
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
-        const updated = await mongoDb.collection('tasks').updateOne(
+        const updated = await db.collection('tasks').updateOne(
             { id: task.id, status: 'active' },
             { $set: { status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_user_id: user.id, resolution_score: 15 } }
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
-        await mongoDb.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: 15, defusal_cleared: 1 } }, { upsert: true });
-        await mongoDb.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: -15 } }, { upsert: true });
+        await db.collection('user_stats').updateOne({ user_id: user.id }, { $inc: { score: 15, defusal_cleared: 1 } }, { upsert: true });
+        await db.collection('user_stats').updateOne({ user_id: task.host_user_id }, { $inc: { score: -15 } }, { upsert: true });
         logEvent('GAME_WON', { taskId: task.id, game: task.game_type, userId: user.id, moves: moves.length });
         return json(res, 200, { won: true, task: publicTask({ ...task, status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_username: user.username, resolution_score: 15 }, requestBaseUrl(req)) });
     } catch (error) { return json(res, 500, { error: 'The game could not submit its completion.' }); }
@@ -1278,7 +1250,7 @@ app.get('/api/user/tasks/:token/download', rateLimit('user-download', 20, 60 * 6
         } catch {
             return json(res, 410, { error: 'The file has been removed from the server.' });
         }
-        await mongoDb.collection('tasks').updateOne(
+        await db.collection('tasks').updateOne(
             { id: task.id },
             {
                 $set: { downloaded_at: Date.now(), downloaded_by_user_id: user.id },
@@ -1312,7 +1284,7 @@ app.post('/api/user/destroy', requireUser(async (req, res) => {
     const stats = await ensureStats(req.user.id);
     if (stats.dst_remaining <= 0) return json(res, 429, { error: 'Your destroy allowance is cooling down.', cooldownUntil: stats.dst_cooldown_until });
     const remaining = stats.dst_remaining - 1;
-    await mongoDb.collection('user_stats').updateOne(
+    await db.collection('user_stats').updateOne(
         { user_id: req.user.id },
         {
             $set: {
@@ -1332,30 +1304,22 @@ app.post('/api/user/destroy', requireUser(async (req, res) => {
 const trialCache = new Map();
 
 async function ensureTrialIndexes() {
-    try {
-        await mongoDb.collection('trials').createIndex(
-            { purgeAt: 1 },
-            { expireAfterSeconds: 0, name: 'trials_purge_ttl' }
-        );
-        await mongoDb.collection('trials').createIndex({ token: 1 }, { unique: true, name: 'trials_token_unique' });
-    } catch (err) {
-        logEvent('TRIAL_INDEX_WARN', { error: err.message });
-    }
+    // Indexes are maintained in Supabase PostgreSQL schema
 }
 
 dbReady.then(ensureTrialIndexes).catch(() => {});
 
 async function getTrial(tokenStr) {
     if (trialCache.has(tokenStr)) return trialCache.get(tokenStr);
-    if (mongoDb) {
+    if (db) {
         try {
-            const doc = await mongoDb.collection('trials').findOne({ token: tokenStr }, { projection: { _id: 0 } });
+            const doc = await db.trials.get(tokenStr);
             if (doc) {
                 trialCache.set(tokenStr, doc);
                 return doc;
             }
         } catch (err) {
-            logEvent('TRIAL_MONGO_GET_WARN', { error: err.message });
+            logEvent('TRIAL_GET_WARN', { error: err.message });
         }
     }
     return null;
@@ -1363,11 +1327,11 @@ async function getTrial(tokenStr) {
 
 async function saveTrial(trial) {
     trialCache.set(trial.token, trial);
-    if (mongoDb) {
+    if (db) {
         try {
-            await mongoDb.collection('trials').replaceOne({ token: trial.token }, trial, { upsert: true });
+            await db.trials.save(trial);
         } catch (err) {
-            logEvent('TRIAL_MONGO_SAVE_WARN', { error: err.message });
+            logEvent('TRIAL_SAVE_WARN', { error: err.message });
         }
     }
 }
