@@ -1555,25 +1555,6 @@ const staticServer = http.createServer(async (req, res) => {
     const locale = localeMatch ? localeMatch[1] : null;
     const assetPath = localeMatch ? requestPath.slice(localeMatch[0].length) || '/' : requestPath;
 
-    const rawExt = path.extname(assetPath).toLowerCase();
-
-    // Never serve sensitive server-side scripts or database files
-    const forbiddenExts = ['.map', '.ts', '.py', '.sh', '.yml', '.yaml', '.sql', '.sqlite', '.log', '.bin'];
-    if (forbiddenExts.includes(rawExt)) {
-        sendNotFound(res);
-        return;
-    }
-
-    // Forbid displaying raw script files directly when typed into the browser address bar
-    const isDirectBrowserNavigation =
-        req.headers['sec-fetch-dest'] === 'document' ||
-        req.headers['sec-fetch-mode'] === 'navigate' ||
-        (req.headers.accept && req.headers.accept.includes('text/html'));
-    if (rawExt === '.js' && isDirectBrowserNavigation) {
-        sendNotFound(res);
-        return;
-    }
-
     const requestedPath = path.resolve(rootDir, `.${assetPath}`);
     if (requestedPath !== rootDir && !requestedPath.startsWith(`${rootDir}${path.sep}`)) {
         sendNotFound(res);
