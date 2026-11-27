@@ -1555,26 +1555,21 @@ const staticServer = http.createServer(async (req, res) => {
     const locale = localeMatch ? localeMatch[1] : null;
     const assetPath = localeMatch ? requestPath.slice(localeMatch[0].length) || '/' : requestPath;
 
-    // Forbid requesting raw code/scripts via localized routes (e.g. /en/homepage/script.js)
     const rawExt = path.extname(assetPath).toLowerCase();
-    const isCodeOrDataFile = ['.js', '.json', '.map', '.ts', '.md', '.txt', '.py', '.sh', '.yml', '.yaml', '.sql', '.sqlite'].includes(rawExt);
-    if (localeMatch && isCodeOrDataFile) {
+
+    // Never serve sensitive server-side scripts or database files
+    const forbiddenExts = ['.map', '.ts', '.py', '.sh', '.yml', '.yaml', '.sql', '.sqlite', '.log', '.bin'];
+    if (forbiddenExts.includes(rawExt)) {
         sendNotFound(res);
         return;
     }
 
-    // Forbid displaying raw script/data files directly in the browser address bar
+    // Forbid displaying raw script files directly when typed into the browser address bar
     const isDirectBrowserNavigation =
         req.headers['sec-fetch-dest'] === 'document' ||
         req.headers['sec-fetch-mode'] === 'navigate' ||
-        (req.headers.accept && req.headers.accept.startsWith('text/html'));
-    if (isCodeOrDataFile && isDirectBrowserNavigation) {
-        sendNotFound(res);
-        return;
-    }
-
-    // Never serve source map files
-    if (rawExt === '.map') {
+        (req.headers.accept && req.headers.accept.includes('text/html'));
+    if (rawExt === '.js' && isDirectBrowserNavigation) {
         sendNotFound(res);
         return;
     }
