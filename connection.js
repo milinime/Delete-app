@@ -27,17 +27,10 @@
         const validProviders = providerList.filter(Boolean);
 
         if (validProviders.length === 0) {
-            // No custom remote providers configured; use relative/current origin with 3s timeout
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), PROVIDER_CONFIG.timeoutMs);
-            try {
-                const res = await nativeFetch(pathOnly, { ...init, signal: init.signal || controller.signal });
-                clearTimeout(timer);
-                return res;
-            } catch (err) {
-                clearTimeout(timer);
-                throw err;
-            }
+            // Use the current origin without an artificial timeout. Render can take
+            // longer than 3 seconds to wake from sleep, and aborting here makes
+            // healthy login requests appear as unexplained AbortErrors.
+            return nativeFetch(pathOnly, init);
         }
 
         const primaryIdx = activeProviderIndex % validProviders.length;
