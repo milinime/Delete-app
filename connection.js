@@ -2,13 +2,12 @@
     // =========================================================================
     // MAIN URL PROVIDERS CONFIGURATION (Render & Railway Failover)
     // Paste your two main backend URLs below.
-    // If contacting Render fails or takes > 3s, it automatically switches
-    // to Railway after 3 seconds, and vice-versa.
+    // If contacting Render fails, it automatically switches to Railway,
+    // and vice-versa.
     // =========================================================================
     const PROVIDER_CONFIG = {
         primary: "",   // <-- [1] PASTE RENDER URL HERE (e.g. "https://xxx.onrender.com")
         secondary: "", // <-- [2] PASTE RAILWAY URL HERE (e.g. "https://xxx.up.railway.app")
-        timeoutMs: 3000, // 3 seconds timeout before switching
     };
 
     window.STF_PROVIDERS = PROVIDER_CONFIG;
@@ -27,9 +26,7 @@
         const validProviders = providerList.filter(Boolean);
 
         if (validProviders.length === 0) {
-            // Use the current origin without an artificial timeout. Render can take
-            // longer than 3 seconds to wake from sleep, and aborting here makes
-            // healthy login requests appear as unexplained AbortErrors.
+            // Use the current origin directly without an artificial timeout.
             return nativeFetch(pathOnly, init);
         }
 
@@ -37,30 +34,21 @@
         const secondaryIdx = (activeProviderIndex + 1) % validProviders.length;
 
         const attempt = async (baseUrl) => {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), PROVIDER_CONFIG.timeoutMs);
-            try {
-                const targetUrl = `${baseUrl}${pathOnly.startsWith('/') ? pathOnly : '/' + pathOnly}`;
-                const res = await nativeFetch(targetUrl, {
-                    ...init,
-                    signal: init.signal || controller.signal,
-                    credentials: init.credentials || 'include',
-                });
-                clearTimeout(timer);
-                if ([502, 503, 504].includes(res.status)) {
-                    throw new Error(`Server returned ${res.status}`);
-                }
-                return res;
-            } catch (err) {
-                clearTimeout(timer);
-                throw err;
+            const targetUrl = `${baseUrl}${pathOnly.startsWith('/') ? pathOnly : '/' + pathOnly}`;
+            const res = await nativeFetch(targetUrl, {
+                ...init,
+                credentials: init.credentials || 'include',
+            });
+            if ([502, 503, 504].includes(res.status)) {
+                throw new Error(`Server returned ${res.status}`);
             }
+            return res;
         };
 
         try {
             return await attempt(validProviders[primaryIdx]);
         } catch (err1) {
-            console.warn(`[STF Failover] Provider (${validProviders[primaryIdx]}) failed or timed out after 3s. Switching to (${validProviders[secondaryIdx]})...`);
+            console.warn(`[STF Failover] Provider (${validProviders[primaryIdx]}) failed. Switching to (${validProviders[secondaryIdx]})...`);
             activeProviderIndex = secondaryIdx;
             try {
                 return await attempt(validProviders[secondaryIdx]);
