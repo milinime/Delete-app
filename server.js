@@ -839,24 +839,22 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
         host_username: req.user.username,
         title,
         filename: req.file.originalname,
-        mime_type: req.file.mimetype || 'application/octet-stream',
         condition: isGameMode ? `${req.user.username} let a hint: "${gameHint}"` : customCondition,
         storage_path: storagePath,
         encrypted_path: storagePath,
         encryption_key: key,
         host_token: hostToken,
         user_token: userToken,
+        duration_seconds: durationSeconds,
         expires_at: Date.now() + durationSeconds * 1000,
         status: 'active',
         created_at: Date.now(),
         game_type: conditionMode === 'game' ? 'guessthecode' : conditionMode === '2048' ? '2048' : null,
         game_secret: conditionMode === 'game' ? gameDigits.join('') : null,
-        game_hint: isGameMode ? gameHint : null,
         game_attempts: conditionMode === '2048' ? gameAttempts : null,
         game_attempts_remaining: conditionMode === '2048' ? gameAttempts : null,
         game_seed: conditionMode === '2048' ? crypto.randomBytes(16).toString('hex') : null,
         file_available: true,
-        outcome_awarded: 0,
         download_count: 0,
     };
     try {
@@ -875,6 +873,8 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
         logEvent('ULTIMATUM_CREATED', { taskId: task.id, hostUserId: req.user.id, title: task.title, expiresAt: task.expires_at });
         return json(res, 201, publicTask(task, requestBaseUrl(req), true));
     } catch (error) {
+        console.error('task save error:', error);
+        logEvent('TASK_SAVE_ERROR', { error: error.message });
         await removeFileFromStorage(storagePath);
         return json(res, 500, { error: 'Could not save the task.' });
     }
@@ -1112,7 +1112,8 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task || !['guessthecode', '2048'].includes(task.game_type)) return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
-        if (task.game_type === '2048') return json(res, 200, { game: '2048', hint: task.game_hint || '', attemptsRemaining: Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) });
+        const extractedHint = task.game_hint || (task.condition || '').replace(/^.*?let a hint: "(.*)"$/, '$1') || '';
+        if (task.game_type === '2048') return json(res, 200, { game: '2048', hint: extractedHint, attemptsRemaining: Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) });
         const secret = task.game_secret;
         const clueGuesses = [
             `${secret[0]}${(Number(secret[1]) + 1) % 10}${(Number(secret[2]) + 2) % 10}`,
@@ -1126,7 +1127,7 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
             const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
             return { guess, exact, misplaced: shared - exact };
         });
-        return json(res, 200, { game: 'guessthecode', hint: task.game_hint || '', clues });
+        return json(res, 200, { game: 'guessthecode', hint: extractedHint, clues });
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
 });
 
@@ -1189,7 +1190,7 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
         const now = Date.now();
         const updated = await db.collection('tasks').updateOne(
             { id: task.id, status: 'active', game_attempts_remaining: remaining },
-            { $set: { status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '', outcome_awarded: 1 } }
+            { $set: { status: 'expired', game_attempts_remaining: 0, resolution_expires_at: now + 24 * 60 * 60 * 1000, resolution_score: 20, resolution_reason: 'game_attempts_exhausted', file_available: false, encrypted_path: '' } }
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
