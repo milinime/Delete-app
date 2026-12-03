@@ -15,6 +15,15 @@ function switchTab(viewName) {
     showMessage('', false);
 }
 
+function redirectAfterAuth() {
+    const returnTo = new URLSearchParams(location.search).get('returnTo');
+    if (returnTo?.startsWith('/') && !returnTo.startsWith('//')) {
+        location.href = returnTo;
+        return;
+    }
+    location.href = typeof localizedPath === 'function' ? localizedPath('/') : '/';
+}
+
 tabs.forEach((tab) => {
     tab.addEventListener('click', () => switchTab(tab.dataset.view));
 });
@@ -39,7 +48,7 @@ loginForm.addEventListener('submit', async (event) => {
     try {
         const payload = Object.fromEntries(new FormData(loginForm));
         await send('/api/auth/login', payload);
-        location.href = typeof localizedPath === 'function' ? localizedPath('/') : '/';
+        redirectAfterAuth();
     } catch (error) {
         showMessage(error.message);
         submitBtn.disabled = false;
@@ -69,7 +78,7 @@ registerForm.addEventListener('submit', async (event) => {
     try {
         await send('/api/auth/register', { username, password, pfpData });
         showMessage('Account created successfully! Entering console...', false);
-        location.href = typeof localizedPath === 'function' ? localizedPath('/') : '/';
+        redirectAfterAuth();
     } catch (error) {
         showMessage(error.message);
         submitBtn.disabled = false;

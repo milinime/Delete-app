@@ -69,7 +69,7 @@ function toAbsoluteShareUrl(rawUrl) {
 
 function renderTask(nextTask) {
     task = nextTask;
-    document.getElementById('countdown').textContent = formatDuration(task.remainingMs / 1000);
+    updateCountdown();
     document.getElementById('live-condition').textContent = task.condition;
     document.getElementById('user-link').value = toAbsoluteShareUrl(task.userUrl);
     document.getElementById('solution-card').hidden = !task.gameSolution;
@@ -81,6 +81,12 @@ function renderTask(nextTask) {
     }
     document.getElementById('abort').hidden = task.status !== 'active';
     document.getElementById('defuse').hidden = task.status !== 'active';
+}
+
+function updateCountdown() {
+    if (!task) return;
+    const remainingMs = task.status === 'active' ? Math.max(0, task.expiresAt - Date.now()) : task.remainingMs;
+    document.getElementById('countdown').textContent = formatDuration(remainingMs / 1000);
 }
 
 const titleInput = document.getElementById('title');
@@ -216,6 +222,7 @@ form.addEventListener('submit', (event) => {
             document.querySelector('.intro').hidden = true;
             deployed.hidden = false;
             renderTask(result);
+            setInterval(updateCountdown, 1000);
             pollTimer = setInterval(async () => {
                 try {
                     const update = await fetch(`/api/host/tasks/${task.hostToken}`);

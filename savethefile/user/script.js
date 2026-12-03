@@ -4,11 +4,14 @@ const taskPanel = document.getElementById('task-panel');
 const expired = document.getElementById('expired');
 const error = document.getElementById('error');
 const openGameButton = document.getElementById('open-game');
+const loginLink = document.getElementById('login-link');
 const gameAlert = document.getElementById('game-alert');
 const gameFrameWrap = document.getElementById('game-frame-wrap');
 const gameFrame = document.getElementById('game-frame');
 const fullscreenGameButton = document.getElementById('fullscreen-game');
 let task;
+let isAuthenticated = false;
+let authChecked = false;
 
 function formatDuration(milliseconds) {
     const total = Math.max(0, Math.floor(milliseconds / 1000));
@@ -38,18 +41,16 @@ function render(nextTask) {
     const senderPill = document.getElementById('sender-pill');
     if (senderPill) senderPill.textContent = task.hostUsername ? `• ${t('Sent by')} ${task.hostUsername}` : '';
     document.getElementById('condition').textContent = task.condition;
-    document.getElementById('countdown').textContent = formatDuration(task.remainingMs);
-    document.getElementById('game-countdown').textContent = formatDuration(task.remainingMs);
+    updateClocks();
     if (task.gameType === '2048' && task.status === 'active') {
         gameAlert.hidden = false;
         gameAlert.textContent = `Alert : You have ${task.gameAttemptsRemaining} retries to solve this game otherwise no matter the time countdown you lose the file Make it count !`;
     } else {
         gameAlert.hidden = true;
     }
-    openGameButton.hidden = !['guessthecode', '2048'].includes(task.gameType) || task.status !== 'active';
+    updateAccountActions();
     if (task.status === 'defused') {
         document.getElementById('result').hidden = false;
-        document.getElementById('result-copy').textContent = `${t('This read-only result link expires in')} ${formatDuration(task.resolutionExpiresAt - Date.now())}${t('. The file itself is no longer available.')}`;
         document.getElementById('result-file').textContent = task.filename;
         document.getElementById('result-user').textContent = task.defusedBy || t('Recipient');
         document.getElementById('result-time').textContent = formatDuration(task.resolvedRemainingMs);
@@ -58,6 +59,25 @@ function render(nextTask) {
         downloadButton.hidden = !task.downloadAvailable || !task.downloadUrl;
         downloadButton.href = task.downloadUrl || '#';
     }
+}
+
+function updateClocks() {
+    if (!task) return;
+    const remainingMs = task.status === 'active' ? Math.max(0, task.expiresAt - Date.now()) : task.remainingMs;
+    document.getElementById('countdown').textContent = formatDuration(remainingMs);
+    document.getElementById('game-countdown').textContent = formatDuration(remainingMs);
+    if (task.status === 'defused') {
+        document.getElementById('result-copy').textContent = `${t('This read-only result link expires in')} ${formatDuration(task.resolutionExpiresAt - Date.now())}${t('. The file itself is no longer available.')}`;
+    }
+}
+
+function updateAccountActions() {
+    const isGame = ['guessthecode', '2048'].includes(task.gameType);
+    const isAvailable = task.status === 'active' || (task.status === 'defused' && task.downloadAvailable);
+    openGameButton.hidden = !isGame || task.status !== 'active';
+    openGameButton.disabled = !authChecked || !isAuthenticated;
+    loginLink.hidden = !authChecked || isAuthenticated || !isAvailable;
+    loginLink.href = `${localizedPath('/auth/')}?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
 }
 
 openGameButton.addEventListener('click', () => {
@@ -93,7 +113,8 @@ async function loadTask() {
 let pollTimer;
 
 async function poll() {
-    if (!task || (task.status !== 'active' && (!task.resolutionExpiresAt || task.resolutionExpiresAt <= Date.now()))) {
+    if (!task) return;
+    if (task.status !== 'active' && (!task.resolutionExpiresAt || task.resolutionExpiresAt <= Date.now())) {
         if (pollTimer) clearInterval(pollTimer);
         return;
     }
@@ -139,8 +160,19 @@ window.addEventListener('message', async (event) => {
     else if (!event.data.task) error.textContent = result.error || t('The game was won, but the task could not be resolved.');
 });
 
-loadTask().catch((loadError) => {
+fetch('/api/profile').then((response) => {
+    isAuthenticated = response.ok;
+}).catch(() => {
+    isAuthenticated = false;
+}).finally(() => {
+    authChecked = true;
+    if (task) updateAccountActions();
+});
+
+loadTask().then(() => {
+    pollTimer = setInterval(poll, 1000);
+    setInterval(updateClocks, 1000);
+}).catch((loadError) => {
     loading.hidden = true;
     error.textContent = loadError.message || t('This task could not be opened.');
 });
-pollTimer = setInterval(poll, 1000);
