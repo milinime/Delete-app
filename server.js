@@ -7,6 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
 const { createDb } = require('./lib/supabase_db');
+const { refreshDeployQuota, consumeDeployQuota } = require('./lib/pure');
 const bcrypt = require('bcryptjs');
 const { isCleanText } = require('./moderation');
 
@@ -391,6 +392,7 @@ async function ensureStats(userId) {
             dst_cooldown_until: 0,
             deploy_remaining: 10,
             deploy_cooldown_until: 0,
+            deploy_refill_version: 1,
             defusal_cleared: 0,
             defusal_failed: 0,
             ultimatums_posed: 0,
@@ -399,8 +401,11 @@ async function ensureStats(userId) {
         stats = await db.collection('user_stats').findOne({ user_id: userId });
     }
     const now = Date.now();
-    let updated = false;
-    const updateFields = {};
+    const refreshedDeployQuota = refreshDeployQuota(stats, now);
+    let updated = refreshedDeployQuota.deploy_remaining !== stats.deploy_remaining
+        || refreshedDeployQuota.deploy_cooldown_until !== stats.deploy_cooldown_until
+        || refreshedDeployQuota.deploy_refill_version !== stats.deploy_refill_version;
+    const updateFields = { ...refreshedDeployQuota };
     if (stats.dst_cooldown_until && stats.dst_cooldown_until <= now && stats.dst_remaining < 15) {
         updateFields.dst_remaining = 15;
         updateFields.dst_cooldown_until = 0;
@@ -408,13 +413,7 @@ async function ensureStats(userId) {
         stats.dst_cooldown_until = 0;
         updated = true;
     }
-    if (stats.deploy_cooldown_until && stats.deploy_cooldown_until <= now && stats.deploy_remaining < 10) {
-        updateFields.deploy_remaining = 10;
-        updateFields.deploy_cooldown_until = 0;
-        stats.deploy_remaining = 10;
-        stats.deploy_cooldown_until = 0;
-        updated = true;
-    }
+    Object.assign(stats, refreshedDeployQuota);
     if (updated) {
         await db.collection('user_stats').updateOne({ user_id: userId }, { $set: updateFields });
     }
@@ -859,13 +858,14 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
     };
     try {
         await db.collection('tasks').insertOne(task);
-        const remaining = stats.deploy_remaining - 1;
+        const quota = consumeDeployQuota(stats);
         await db.collection('user_stats').updateOne(
             { user_id: req.user.id },
             {
                 $set: {
-                    deploy_remaining: remaining,
-                    deploy_cooldown_until: remaining === 0 ? Date.now() + 4 * 60 * 60 * 1000 : 0,
+                    deploy_remaining: quota.deploy_remaining,
+                    deploy_cooldown_until: quota.deploy_cooldown_until,
+                    deploy_refill_version: quota.deploy_refill_version,
                 },
                 $inc: { ultimatums_posed: 1 },
             }
@@ -887,43 +887,7 @@ app.get('/api/host/tasks/:token', requireUser(async (req, res) => {
 }));
 
 app.post('/api/host/tasks/:token/defuse', requireUser(async (req, res) => {
-    try {
-        await dbReady;
-        const task = await taskByToken(req.params.token, 'host_token');
-        if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
-        if (task.status !== 'active') return json(res, 409, { error: 'Only active challenges can be defused.' });
-
-        const resolvedAt = Date.now();
-        const remaining = Math.max(0, task.expires_at - resolvedAt);
-        await db.collection('tasks').updateOne(
-            { id: task.id, status: 'active' },
-            {
-                $set: {
-                    status: 'defused',
-                    defused_at: resolvedAt,
-                    resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
-                    resolved_remaining_ms: remaining,
-                    defused_by_user_id: req.user.id,
-                    defused_by_username: req.user.username,
-                    resolution_score: 15,
-                },
-            }
-        );
-        logEvent('HOST_DEFUSED_TASK', { taskId: task.id, hostUserId: req.user.id });
-        return json(res, 200, publicTask({
-            ...task,
-            status: 'defused',
-            defused_at: resolvedAt,
-            resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
-            resolved_remaining_ms: remaining,
-            defused_by_user_id: req.user.id,
-            defused_by_username: req.user.username,
-            resolution_score: 15,
-        }, requestBaseUrl(req), true));
-    } catch (error) {
-        console.error('host defuse error:', error);
-        return json(res, 500, { error: 'Could not defuse the challenge.' });
-    }
+    return json(res, 403, { error: "Hosts can't defuse their own files. The recipient must complete the challenge." });
 }));
 
 app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {

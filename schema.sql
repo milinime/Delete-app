@@ -28,6 +28,28 @@ CREATE TABLE IF NOT EXISTS user_stats (
     deploy_remaining INT NOT NULL DEFAULT 10,
     deploy_cooldown_until BIGINT NOT NULL DEFAULT 0
 );
+ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS deploy_refill_version INT NOT NULL DEFAULT 0;
+
+CREATE OR REPLACE FUNCTION update_user_stats(p_user_id BIGINT, p_increments JSONB DEFAULT '{}'::JSONB, p_fields JSONB DEFAULT '{}'::JSONB)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    INSERT INTO user_stats (user_id) VALUES (p_user_id) ON CONFLICT (user_id) DO NOTHING;
+    UPDATE user_stats
+    SET score = score + COALESCE((p_increments->>'score')::INT, 0),
+        ultimatums_posed = ultimatums_posed + COALESCE((p_increments->>'ultimatums_posed')::INT, 0),
+        defusal_cleared = defusal_cleared + COALESCE((p_increments->>'defusal_cleared')::INT, 0),
+        defusal_failed = defusal_failed + COALESCE((p_increments->>'defusal_failed')::INT, 0),
+        dst_remaining = COALESCE((p_fields->>'dst_remaining')::INT, dst_remaining),
+        dst_cooldown_until = COALESCE((p_fields->>'dst_cooldown_until')::BIGINT, dst_cooldown_until),
+        deploy_remaining = COALESCE((p_fields->>'deploy_remaining')::INT, deploy_remaining),
+        deploy_cooldown_until = COALESCE((p_fields->>'deploy_cooldown_until')::BIGINT, deploy_cooldown_until),
+        deploy_refill_version = COALESCE((p_fields->>'deploy_refill_version')::INT, deploy_refill_version)
+    WHERE user_id = p_user_id;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION update_user_stats(BIGINT, JSONB, JSONB) TO service_role;
 
 -- 3. SESSIONS TABLE
 CREATE TABLE IF NOT EXISTS sessions (

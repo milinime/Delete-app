@@ -1,6 +1,6 @@
 // Minimal test runner for the server's pure logic. No database required.
 // Run with: npm test
-const { replay2048, guessFeedback, clueGuessesFor, cluesFor } = require('../lib/pure');
+const { replay2048, guessFeedback, clueGuessesFor, cluesFor, refreshDeployQuota, consumeDeployQuota } = require('../lib/pure');
 
 let passed = 0;
 let failed = 0;
@@ -110,6 +110,32 @@ test('replay2048: merges adjacent equal tiles', () => {
 test('replay2048: won flag only when 2048 reached', () => {
     const { won } = replay2048('seed', [0, 1, 2, 3]);
     assertEqual(won, false);
+});
+
+// ---------- deploy quota ----------
+test('deploy quota: restores one slot after 48 hours', () => {
+    const now = 1000000000;
+    assertDeepEqual(refreshDeployQuota({ deploy_remaining: 9, deploy_cooldown_until: now, deploy_refill_version: 1 }, now + 48 * 60 * 60 * 1000), {
+        deploy_remaining: 10,
+        deploy_cooldown_until: 0,
+        deploy_refill_version: 1,
+    });
+});
+test('deploy quota: catches up elapsed refills without exceeding ten', () => {
+    const now = 1000000000;
+    assertDeepEqual(refreshDeployQuota({ deploy_remaining: 7, deploy_cooldown_until: now, deploy_refill_version: 1 }, now + 5 * 48 * 60 * 60 * 1000), {
+        deploy_remaining: 10,
+        deploy_cooldown_until: 0,
+        deploy_refill_version: 1,
+    });
+});
+test('deploy quota: starts a 48-hour timer when a slot is consumed from full', () => {
+    const now = 1000000000;
+    assertDeepEqual(consumeDeployQuota({ deploy_remaining: 10, deploy_cooldown_until: 0, deploy_refill_version: 1 }, now), {
+        deploy_remaining: 9,
+        deploy_cooldown_until: now + 48 * 60 * 60 * 1000,
+        deploy_refill_version: 1,
+    });
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

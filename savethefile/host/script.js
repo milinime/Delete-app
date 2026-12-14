@@ -80,7 +80,6 @@ function renderTask(nextTask) {
         document.getElementById('host-status').textContent = t('The deadline passed. The encrypted file has been erased.');
     }
     document.getElementById('abort').hidden = task.status !== 'active';
-    document.getElementById('defuse').hidden = task.status !== 'active';
 }
 
 function updateCountdown() {
@@ -283,15 +282,4 @@ document.getElementById('abort').addEventListener('click', async () => {
     const result = await response.json();
     if (response.ok) renderTask(result);
     else alert(result.error || t('The challenge could not be aborted.'));
-});
-document.getElementById('defuse').addEventListener('click', async () => {
-    if (!task || !confirm(t('Defuse this challenge and unlock the file for the recipient?'))) return;
-    const response = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
-    const result = await response.json();
-    if (response.ok) {
-        renderTask(result);
-        alert(t('Challenge defused! The file is now unlocked for the recipient.'));
-    } else {
-        alert(result.error || t("Could not defuse the challenge."));
-    }
 });

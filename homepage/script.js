@@ -99,29 +99,9 @@ function openTaskDetails(task) {
     document.getElementById('modal-link').value = fullShareUrl;
     document.getElementById('open-task-link').href = fullShareUrl;
 
-    const defuseBtn = document.getElementById('modal-defuse-btn');
     const removeFileBtn = document.getElementById('modal-remove-file-btn');
     const abortBtn = document.getElementById('modal-abort-btn');
 
-    if (defuseBtn) {
-        const canHostDefuse = currentView === 'hosted' && task.status === 'active' && task.hostToken;
-        defuseBtn.hidden = !canHostDefuse;
-        defuseBtn.textContent = t('Defuse challenge (Unlock file)');
-        defuseBtn.onclick = async () => {
-            if (!confirm(t('Defuse this challenge and unlock the file for the recipient?'))) return;
-            defuseBtn.disabled = true;
-            const res = await fetch(`/api/host/tasks/${task.hostToken}/defuse`, { method: 'POST' });
-            if (!res.ok) {
-                defuseBtn.disabled = false;
-                const errData = await res.json().catch(() => ({}));
-                alert(errData.error || t('The challenge could not be defused.'));
-                return;
-            }
-            alert(t('Challenge defused! The file is now unlocked for the recipient.'));
-            closeTaskDetails();
-            await loadDashboard();
-        };
-    }
     if (removeFileBtn) {
         const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;
         removeFileBtn.hidden = !isHostedDefused;
@@ -202,6 +182,7 @@ async function loadDashboard() {
     document.getElementById('score').textContent = dashboardData.stats.score;
     document.getElementById('dst-count').textContent = dashboardData.stats.dstRemaining;
     document.getElementById('deploy-count').textContent = dashboardData.stats.deployRemaining;
+    updateDeployStatus();
     document.getElementById('defusal-count').textContent = dashboardData.stats.defusalCleared;
     document.getElementById('failed-count').textContent = dashboardData.stats.defusalFailed;
     if (dashboardData.user.pfpData) document.getElementById('avatar').style.backgroundImage = `url(${dashboardData.user.pfpData})`;
@@ -226,7 +207,22 @@ async function loadDashboard() {
         });
     }
 }
+function updateDeployStatus() {
+    if (!dashboardData) return;
+    const status = document.getElementById('deploy-status');
+    if (!status || status.hidden) return;
+    const remaining = Number(dashboardData.stats.deployRemaining);
+    status.textContent = remaining >= 10
+        ? t('Completely full. Try setting a task.')
+        : `${t('Next slot in')} ${formatTime(Number(dashboardData.stats.deployCooldownUntil) - Date.now())}`;
+}
 document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => { currentView = item.dataset.view; document.querySelectorAll('.nav-item').forEach((nav) => nav.classList.toggle('active', nav === item)); render(); }));
+document.getElementById('deploy-count').addEventListener('click', (event) => {
+    const status = document.getElementById('deploy-status');
+    status.hidden = !status.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!status.hidden));
+    updateDeployStatus();
+});
 document.getElementById('profile').addEventListener('click', () => { document.getElementById('profile-menu').hidden = !document.getElementById('profile-menu').hidden; });
 document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of Save The File?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
 taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved task from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The challenge could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
@@ -336,4 +332,4 @@ if (startTrialBtn) {
     });
 }
 
-loadDashboard(); setInterval(tickClocks, 250); setInterval(loadDashboard, 5000);
+loadDashboard(); setInterval(tickClocks, 250); setInterval(updateDeployStatus, 1000); setInterval(loadDashboard, 5000);
