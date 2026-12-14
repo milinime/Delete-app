@@ -875,6 +875,7 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
     } catch (error) {
         console.error('task save error:', error);
         logEvent('TASK_SAVE_ERROR', { error: error.message });
+        await db.collection('tasks').deleteOne({ id: newTaskId });
         await removeFileFromStorage(storagePath);
         return json(res, 500, { error: 'Could not save the task.' });
     }

@@ -181,6 +181,7 @@ async function loadDashboard() {
     document.getElementById('username').textContent = dashboardData.user.username;
     document.getElementById('score').textContent = dashboardData.stats.score;
     document.getElementById('dst-count').textContent = dashboardData.stats.dstRemaining;
+    document.getElementById('ultimatums-count').textContent = dashboardData.stats.ultimatumsPosed;
     document.getElementById('deploy-count').textContent = dashboardData.stats.deployRemaining;
     updateDeployStatus();
     document.getElementById('defusal-count').textContent = dashboardData.stats.defusalCleared;
