@@ -165,6 +165,7 @@ app.use((req, res, next) => {
 const contentTypes = {
     '.css': 'text/css; charset=utf-8',
     '.html': 'text/html; charset=utf-8',
+    '.ico': 'image/x-icon',
     '.js': 'text/javascript; charset=utf-8',
 };
 
@@ -1576,7 +1577,7 @@ const staticServer = http.createServer(async (req, res) => {
         }
         if (ext === '.html') {
             headers['Content-Security-Policy'] = "frame-ancestors 'self' https://*.itch.io https://itch.io https://*.hwcdn.net;";
-            const connectionAssets = `<link rel="stylesheet" href="/connection.css"><link rel="stylesheet" href="/locale.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = ${JSON.stringify(locale || 'en')};</script><script src="/locale.js"></script>`;
+            const connectionAssets = `<link rel="icon" type="image/x-icon" href="/favicon.ico"><link rel="stylesheet" href="/connection.css"><link rel="stylesheet" href="/locale.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = ${JSON.stringify(locale || 'en')};</script><script src="/locale.js"></script>`;
             content = Buffer.from(content.toString('utf8').replace('</head>', `${connectionAssets}</head>`));
         }
         res.writeHead(200, headers);

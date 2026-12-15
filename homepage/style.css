@@ -9,6 +9,7 @@
 }
 
 /* Deploy allowance disclosure */
+.dashboard-error{margin:12px 0;padding:12px 14px;border:1px solid var(--red);background:#2d1b17;color:#ffb0a2;font:12px/1.5 'DM Mono',monospace}
 .stats .deploy-stat{position:relative}
 .stats button#deploy-count{padding:0 2px;border:0;background:transparent;color:var(--acid);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .stats button#deploy-count:focus-visible{outline:2px solid var(--acid);outline-offset:3px}

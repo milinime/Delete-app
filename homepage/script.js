@@ -2,6 +2,7 @@ const dashboard = document.getElementById('dashboard');
 const authWall = document.getElementById('auth-wall');
 const taskList = document.getElementById('task-list');
 const emptyState = document.getElementById('empty-state');
+const dashboardError = document.getElementById('dashboard-error');
 let dashboardData;
 let currentView = 'awaiting';
 function formatTime(milliseconds) { const total = Math.max(0, Math.floor(milliseconds / 1000)); return `${String(Math.floor(total / 3600)).padStart(2, '0')}:${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`; }
@@ -139,8 +140,21 @@ function openTaskDetails(task) {
 }
 function closeTaskDetails() { document.getElementById('task-modal').hidden = true; }
 async function loadDashboard() {
-    const response = await fetch('/api/dashboard', { cache: 'no-store' });
+    let response;
+    try {
+        response = await fetch('/api/dashboard', { cache: 'no-store' });
+    } catch {
+        dashboardError.hidden = false;
+        dashboardError.textContent = t('Your account could not be reached. Please try again shortly.');
+        return;
+    }
     if (!response.ok) {
+        if (response.status !== 401) {
+            dashboardError.hidden = false;
+            dashboardError.textContent = t('Your account could not be loaded. Please try again shortly.');
+            return;
+        }
+        dashboardError.hidden = true;
         authWall.hidden = false;
         const launchBtn = document.querySelector('.top-actions .button.launch');
         if (launchBtn) {
@@ -163,6 +177,8 @@ async function loadDashboard() {
         }
         return;
     }
+    dashboardError.hidden = true;
+    authWall.hidden = true;
     const launchBtn = document.querySelector('.top-actions .button.launch');
     if (launchBtn) {
         launchBtn.style.opacity = '1';
