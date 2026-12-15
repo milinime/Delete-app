@@ -71,11 +71,30 @@ function renderTask(nextTask) {
     task = nextTask;
     updateCountdown();
     document.getElementById('live-condition').textContent = task.condition;
+    let retryRow = document.getElementById('live-retries-row');
+    if (!retryRow) {
+        retryRow = document.createElement('div');
+        retryRow.id = 'live-retries-row';
+        const label = document.createElement('span');
+        label.className = 'card-label';
+        label.textContent = t('Retries remaining');
+        const value = document.createElement('strong');
+        value.id = 'live-retries';
+        retryRow.appendChild(label);
+        retryRow.appendChild(value);
+        document.querySelector('.live-card')?.appendChild(retryRow);
+    }
+    retryRow.hidden = task.gameType !== '2048';
+    if (task.gameType === '2048') {
+        document.getElementById('live-retries').textContent = String(task.gameAttemptsRemaining);
+    }
     document.getElementById('user-link').value = toAbsoluteShareUrl(task.userUrl);
     document.getElementById('solution-card').hidden = !task.gameSolution;
     document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
     if (task.status === 'defused') {
         document.getElementById('host-status').textContent = t('The file was defused by the recipient.');
+    } else if (task.status === 'expired' && task.resolutionReason === 'game_attempts_exhausted') {
+        document.getElementById('host-status').textContent = t('All retries were exhausted. The file was erased.');
     } else if (task.status === 'expired') {
         document.getElementById('host-status').textContent = t('The deadline passed. The encrypted file has been erased.');
     }

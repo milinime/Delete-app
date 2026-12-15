@@ -140,6 +140,7 @@ window.addEventListener('message', async (event) => {
         const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/2048/fail`, { method: 'POST' });
         const result = await response.json();
         if (!response.ok) return;
+        task.gameAttemptsRemaining = result.attemptsRemaining;
         gameFrame.contentWindow.postMessage({ type: 'game-2048-attempts', remaining: result.attemptsRemaining }, window.location.origin);
         if (result.exhausted) {
             gameFrame.contentWindow.postMessage({ type: 'game-2048-exhausted' }, window.location.origin);

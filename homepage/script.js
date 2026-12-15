@@ -22,7 +22,7 @@ function toAbsoluteShareUrl(rawUrl) {
         return `${window.location.origin}${clean}`;
     }
 }
-function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}:${task.hostUsername || ''}`).join('|'); }
+function taskSignature(tasks) { return tasks.map((task) => `${task.id}:${task.status}:${task.title}:${task.filename}:${task.hostUsername || ''}:${task.gameAttemptsRemaining ?? ''}`).join('|'); }
 function createTaskCard(task) {
     const article = document.createElement('article');
     article.className = 'task-card';
@@ -50,6 +50,12 @@ function createTaskCard(task) {
     const small = document.createElement('small');
     small.textContent = task.condition || t('Condition hidden');
     copy.appendChild(small);
+    if (task.gameType === '2048') {
+        const retries = document.createElement('small');
+        retries.className = 'task-retries';
+        retries.textContent = `${t('Retries remaining')}: ${task.gameAttemptsRemaining}`;
+        copy.appendChild(retries);
+    }
     article.appendChild(copy);
     const time = document.createElement('div');
     time.className = 'task-time';
@@ -94,6 +100,24 @@ function openTaskDetails(task) {
     document.getElementById('modal-condition').textContent = task.condition;
     document.getElementById('modal-solution-row').hidden = !task.gameSolution;
     document.getElementById('modal-solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
+
+    let retryRow = document.getElementById('modal-retries-row');
+    if (!retryRow) {
+        const modalDetails = document.querySelector('.modal-details');
+        retryRow = document.createElement('span');
+        retryRow.id = 'modal-retries-row';
+        retryRow.hidden = true;
+        const label = document.createTextNode('Retries remaining ');
+        const value = document.createElement('b');
+        value.id = 'modal-retries';
+        retryRow.appendChild(label);
+        retryRow.appendChild(value);
+        modalDetails?.appendChild(retryRow);
+    }
+    retryRow.hidden = task.gameType !== '2048';
+    if (task.gameType === '2048') {
+        document.getElementById('modal-retries').textContent = String(task.gameAttemptsRemaining);
+    }
 
     // Complete absolute HTTPS share URL
     const fullShareUrl = toAbsoluteShareUrl(task.userUrl);
@@ -197,7 +221,6 @@ async function loadDashboard() {
     document.getElementById('username').textContent = dashboardData.user.username;
     document.getElementById('score').textContent = dashboardData.stats.score;
     document.getElementById('dst-count').textContent = dashboardData.stats.dstRemaining;
-    document.getElementById('ultimatums-count').textContent = dashboardData.stats.ultimatumsPosed;
     document.getElementById('deploy-count').textContent = dashboardData.stats.deployRemaining;
     updateDeployStatus();
     document.getElementById('defusal-count').textContent = dashboardData.stats.defusalCleared;

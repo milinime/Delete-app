@@ -137,6 +137,14 @@ test('deploy quota: starts a 48-hour timer when a slot is consumed from full', (
         deploy_refill_version: 1,
     });
 });
+test('deploy quota: never exceeds maximum of ten', () => {
+    const now = 1000000000;
+    assertDeepEqual(refreshDeployQuota({ deploy_remaining: 11, deploy_cooldown_until: 0, deploy_refill_version: 1 }, now), {
+        deploy_remaining: 10,
+        deploy_cooldown_until: 0,
+        deploy_refill_version: 1,
+    });
+});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
