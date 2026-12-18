@@ -69,10 +69,20 @@ test('cluesFor: never leaks the secret', () => {
     }
 });
 test('cluesFor: clue 999 is never the secret', () => {
-    // 999 is a fixed clue; the secret must not collide with it since digits are
-    // random 0-9 triplets, but the feedback must still be consistent.
     const clues = cluesFor('999');
-    assertDeepEqual(clues[4], { guess: '999', exact: 3, misplaced: 0 });
+    for (const clue of clues) assert(clue.guess !== '999', 'clue guess must never equal the secret');
+});
+test('clue tiers: 3 to 4 digits keep five clues', () => {
+    assertEqual(cluesFor('123').length, 5);
+    assertEqual(cluesFor('1234').length, 5);
+});
+test('clue tiers: 5 to 6 digits receive six clues', () => {
+    assertEqual(cluesFor('12345').length, 6);
+    assertEqual(cluesFor('123456').length, 6);
+});
+test('clue tiers: 7 to 8 digits receive seven clues', () => {
+    assertEqual(cluesFor('1234567').length, 7);
+    assertEqual(cluesFor('12345678').length, 7);
 });
 
 // ---------- replay2048 ----------

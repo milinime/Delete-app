@@ -7,7 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
 const { createDb } = require('./lib/supabase_db');
-const { refreshDeployQuota, consumeDeployQuota } = require('./lib/pure');
+const { refreshDeployQuota, consumeDeployQuota, guessFeedback, cluesFor } = require('./lib/pure');
 const bcrypt = require('bcryptjs');
 const { isCleanText } = require('./moderation');
 
@@ -806,10 +806,16 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
     const gameHint = String(req.body.gameHint || '').trim();
     const gameAttempts = Number(req.body.gameAttempts);
     const title = String(req.body.title || '').trim();
-    const gameDigits = [req.body.gameDigit1, req.body.gameDigit2, req.body.gameDigit3].map(Number);
-    const validGame = conditionMode === 'game' && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
-    const isGameMode = ['game', '2048'].includes(conditionMode);
-    const validAttempts = conditionMode === '2048' && Number.isSafeInteger(gameAttempts) && gameAttempts >= 1 && gameAttempts <= 1000;
+    const gameDigitCount = Number(req.body.gameDigitCount);
+    const gameDigits = conditionMode === 'game'
+        ? Array.from({ length: gameDigitCount }, (_, index) => Number(req.body[`gameDigit${index + 1}`]))
+        : [];
+    const validGame = conditionMode === 'game'
+        && Number.isInteger(gameDigitCount)
+        && gameDigitCount >= 3
+        && gameDigitCount <= 8
+        && gameDigits.length === gameDigitCount
+        && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
     if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', '2048', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (isGameMode && !gameHint) || (conditionMode === 'game' && !validGame) || (conditionMode === '2048' && !validAttempts)) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });
@@ -1033,11 +1039,11 @@ app.post('/api/user/tasks/:token/game/guess', rateLimit('game-guess', 120, 60 * 
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
         if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const guess = String(req.body.guess || '');
-        if (!/^\d{3}$/.test(guess)) return json(res, 400, { error: 'Enter three digits.' });
         const secret = task.game_secret;
-        const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
-        const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
-        const misplaced = shared - exact;
+        const digitCount = String(secret || '').length;
+        if (!new RegExp(`^\\d{${digitCount}}$`).test(guess)) return json(res, 400, { error: `Enter ${digitCount} digits.` });
+        const feedback = guessFeedback(guess, secret);
+        const { exact, misplaced } = feedback;
         if (guess !== secret) return json(res, 200, { won: false, exact, misplaced });
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
@@ -1081,19 +1087,8 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
         const extractedHint = task.game_hint || (task.condition || '').replace(/^.*?let a hint: "(.*)"$/, '$1') || '';
         if (task.game_type === '2048') return json(res, 200, { game: '2048', hint: extractedHint, attemptsRemaining: Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1)) });
         const secret = task.game_secret;
-        const clueGuesses = [
-            `${secret[0]}${(Number(secret[1]) + 1) % 10}${(Number(secret[2]) + 2) % 10}`,
-            `${(Number(secret[0]) + 3) % 10}${secret[1]}${(Number(secret[2]) + 4) % 10}`,
-            `${(Number(secret[0]) + 5) % 10}${(Number(secret[1]) + 6) % 10}${secret[2]}`,
-            `${(Number(secret[0]) + 7) % 10}${(Number(secret[1]) + 8) % 10}${(Number(secret[2]) + 9) % 10}`,
-            '999',
-        ];
-        const clues = clueGuesses.map((guess) => {
-            const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
-            const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
-            return { guess, exact, misplaced: shared - exact };
-        });
-        return json(res, 200, { game: 'guessthecode', hint: extractedHint, clues });
+        const clues = cluesFor(secret);
+        return json(res, 200, { game: 'guessthecode', hint: extractedHint, digitCount: secret.length, clues });
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
 });
 
@@ -1390,25 +1385,13 @@ app.get('/api/trial/:token/config', async (req, res) => {
     }
 
     const secret = trial.secret;
-    const clueGuesses = [
-        `${secret[0]}${(Number(secret[1]) + 1) % 10}${(Number(secret[2]) + 2) % 10}`,
-        `${(Number(secret[0]) + 3) % 10}${secret[1]}${(Number(secret[2]) + 4) % 10}`,
-        `${(Number(secret[0]) + 5) % 10}${(Number(secret[1]) + 6) % 10}${secret[2]}`,
-        `${(Number(secret[0]) + 7) % 10}${(Number(secret[1]) + 8) % 10}${(Number(secret[2]) + 9) % 10}`,
-        '999',
-    ];
-    const clues = clueGuesses.map((guess) => {
-        const exact = [...guess].filter((digit, index) => digit === secret[index]).length;
-        const shared = [...new Set(guess)].reduce((total, digit) => total + Math.min([...guess].filter((item) => item === digit).length, [...secret].filter((item) => item === digit).length), 0);
-        return { guess, exact, misplaced: shared - exact };
-    });
-
+    const clues = cluesFor(secret);
     return json(res, 200, {
         game: 'guessthecode',
         hint: trial.hint,
         clues,
         attempts: trial.attempts,
-    });
+       });
 });
 
 app.post('/api/trial/:token/guess', rateLimit('trial-guess', 60, 15 * 60 * 1000), async (req, res) => {

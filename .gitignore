@@ -16,3 +16,6 @@ tools/feedback_reader.py
 # Itch.io game package & build output
 itch-game/
 itch-game.zip
+
+# Arbiter Hacks submission assets
+arbiter-hacks/

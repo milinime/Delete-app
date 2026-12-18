@@ -25,6 +25,7 @@ function showStep(index) {
             [t('File'), fileInput.files[0]?.name || t('None')],
             [t('Condition'), condition],
             ...(mode === '2048' ? [['2048 retries', gameAttemptsInput.value]] : []),
+            ...(mode === 'game' ? [['Code length', `${gameSlotCount} digits`], ['Server clues', `${clueCountForSlots(gameSlotCount)} clues`]] : []),
             [t('Countdown'), formatDuration(getDuration())],
         ];
         items.forEach(([label, val]) => {
@@ -164,6 +165,7 @@ document.querySelectorAll('input[name="conditionMode"]').forEach((input) => inpu
     document.getElementById('game-code-fields').hidden = input.value !== 'game' || !input.checked;
     document.querySelectorAll('.game-code-fields input').forEach((digitInput) => { digitInput.required = input.value === 'game' && input.checked; });
     document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
+    gameCodeSettings.hidden = input.value !== 'game' || !input.checked;
 }));
 gameAttemptsInput.disabled = true;
 gameAttemptsInput.required = false;
@@ -175,14 +177,28 @@ document.querySelectorAll('.game-code-fields input').forEach((digitInput, index,
 }));
 
 document.querySelectorAll('.next').forEach((button) => button.addEventListener('click', () => {
-    if (currentStep === 0 && (!titleInput.value.trim() || !fileInput.files[0])) return;
+    if (currentStep === 0) {
+        if (!titleInput.value.trim()) { document.getElementById('title-warning').textContent = 'You need to fill: Challenge title'; return; }
+        if (!fileInput.files[0]) { document.getElementById('title-warning').textContent = 'You need to fill: File to protect'; return; }
+    }
     if (currentStep === 1) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
-        if (mode === 'custom' && !conditionInput.value.trim()) return;
-        if (['game', '2048'].includes(mode) && !gameHintInput.value.trim()) return;
-        if (mode === 'game' && [...document.querySelectorAll('.game-code-fields input')].some((input) => !/^\d$/.test(input.value))) return;
+        const warning = document.getElementById('condition-warning');
+        if (mode === 'custom' && !conditionInput.value.trim()) { warning.textContent = 'You need to fill: Write a condition'; warning.hidden = false; return; }
+        if (['game', '2048'].includes(mode) && !gameHintInput.value.trim()) { warning.textContent = 'You need to fill: Hint for the recipient'; warning.hidden = false; return; }
+        if (mode === '2048' && (!gameAttemptsInput.value || Number(gameAttemptsInput.value) < 1)) { warning.textContent = 'You need to fill: 2048 retries'; warning.hidden = false; return; }
+        if (mode === 'game') {
+            const slots = [...gameCodeFields.querySelectorAll('input')];
+            const missing = slots.findIndex((input) => !/^\d$/.test(input.value));
+            if (missing >= 0) { warning.textContent = `You need to fill: Secret digit ${missing + 1}`; warning.hidden = false; slots[missing].focus(); return; }
+        }
+        warning.hidden = true;
     }
-    if (currentStep === 2 && getDuration() < 60) return;
+    if (currentStep === 2) {
+        const warning = document.getElementById('countdown-warning');
+        if (getDuration() < 60) { warning.textContent = 'You need to fill: Countdown (at least 1 minute)'; warning.hidden = false; return; }
+        warning.hidden = true;
+    }
     showStep(currentStep + 1);
 }));
 
@@ -302,3 +318,28 @@ document.getElementById('abort').addEventListener('click', async () => {
     if (response.ok) renderTask(result);
     else alert(result.error || t('The challenge could not be aborted.'));
 });
+let gameSlotCount = 3;
+const gameCodeSettings = document.getElementById('game-code-settings');
+const gameCodeFields = document.getElementById('game-code-fields');
+const gameSlotCountLabel = document.getElementById('game-slot-count');
+const gameDigitCountInput = document.getElementById('game-digit-count');
+const gameCluePreview = document.getElementById('game-clue-preview');
+function clueCountForSlots(count) { return count >= 7 ? 7 : count >= 5 ? 6 : 5; }
+function renderGameCodeSlots() {
+    const existing = [...gameCodeFields.querySelectorAll('input')].map((input) => input.value);
+    gameCodeFields.replaceChildren();
+    for (let index = 0; index < gameSlotCount; index += 1) {
+        const label = document.createElement('label');
+        label.textContent = `Secret digit ${index + 1}`;
+        const input = document.createElement('input');
+        input.name = `gameDigit${index + 1}`; input.type = 'text'; input.inputMode = 'numeric'; input.maxLength = 1; input.pattern = '[0-9]'; input.required = true;
+        input.value = existing[index] || ''; input.className = 'game-digit-slot slot-entering';
+        input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 1); const inputs = [...gameCodeFields.querySelectorAll('input')]; const position = inputs.indexOf(input); if (input.value && inputs[position + 1]) inputs[position + 1].focus(); });
+        input.addEventListener('keydown', (event) => { if (event.key === 'Backspace' && !input.value) { const inputs = [...gameCodeFields.querySelectorAll('input')]; const position = inputs.indexOf(input); if (inputs[position - 1]) inputs[position - 1].focus(); } });
+        label.appendChild(input); gameCodeFields.appendChild(label);
+    }
+    gameSlotCountLabel.textContent = String(gameSlotCount); gameDigitCountInput.value = String(gameSlotCount); gameCluePreview.textContent = `${clueCountForSlots(gameSlotCount)} clues`;
+}
+renderGameCodeSlots();
+document.getElementById('add-game-slot').addEventListener('click', () => { if (gameSlotCount < 8) { gameSlotCount += 1; renderGameCodeSlots(); } });
+document.getElementById('remove-game-slot').addEventListener('click', () => { if (gameSlotCount <= 3) return; const slots = [...gameCodeFields.querySelectorAll('.game-digit-slot')]; if (slots.length) slots[slots.length - 1].classList.add('slot-removing'); setTimeout(() => { gameSlotCount -= 1; renderGameCodeSlots(); }, 180); });
