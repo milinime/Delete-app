@@ -35,7 +35,17 @@
             <div class="stats">
                 <span>Score <b id="score">0</b></span>
                 <span>DST <b id="dst-count">15</b></span>
-                <span class="deploy-stat">Deploy <button id="deploy-count" type="button" aria-expanded="false" aria-controls="deploy-status">10</button><small id="deploy-status" hidden aria-live="polite"></small></span>
+                <div class="deploy-stat-wrap">
+                    <button id="deploy-toggle" class="deploy-stat" type="button" aria-expanded="false" aria-controls="deploy-status">
+                        <span>Deploy</span><b id="deploy-count">10</b>
+                    </button>
+                    <div id="deploy-status" class="deploy-popover" role="status" aria-live="polite" hidden>
+                        <span class="deploy-popover-label">DEPLOY ALLOWANCE</span>
+                        <strong id="deploy-status-title">Next slot in</strong>
+                        <b id="deploy-countdown">--:--:--</b>
+                        <p id="deploy-status-copy">One slot refills every 48 hours.</p>
+                    </div>
+                </div>
                 <span>Cleared <b id="defusal-count">0</b></span>
                 <span>Late <b id="failed-count">0</b></span>
             </div>

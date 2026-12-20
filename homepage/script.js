@@ -301,16 +301,42 @@ function updateDeployStatus() {
     const status = document.getElementById('deploy-status');
     if (!status || status.hidden) return;
     const remaining = Number(dashboardData.stats.deployRemaining);
-    status.textContent = remaining >= 10
-        ? t('Completely full. Try setting a task.')
-        : `${t('Next slot in')} ${formatTime(Number(dashboardData.stats.deployCooldownUntil) - Date.now())}`;
+    const statusTitle = document.getElementById('deploy-status-title');
+    const countdown = document.getElementById('deploy-countdown');
+    const statusCopy = document.getElementById('deploy-status-copy');
+    if (remaining >= 10) {
+        statusTitle.textContent = t('Completely full');
+        countdown.textContent = '10 / 10';
+        statusCopy.textContent = t('Try setting a task. Your allowance is full.');
+    } else {
+        statusTitle.textContent = t('Next free deploy in');
+        countdown.textContent = formatTime(Number(dashboardData.stats.deployCooldownUntil) - Date.now());
+        statusCopy.textContent = `${remaining} / 10 ${t('deploys available. One slot refills every 48 hours.')}`;
+    }
 }
 document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => { currentView = item.dataset.view; document.querySelectorAll('.nav-item').forEach((nav) => nav.classList.toggle('active', nav === item)); render(); }));
-document.getElementById('deploy-count').addEventListener('click', (event) => {
+document.getElementById('deploy-toggle').addEventListener('click', (event) => {
     const status = document.getElementById('deploy-status');
     status.hidden = !status.hidden;
     event.currentTarget.setAttribute('aria-expanded', String(!status.hidden));
     updateDeployStatus();
+});
+document.addEventListener('click', (event) => {
+    const wrapper = document.querySelector('.deploy-stat-wrap');
+    const status = document.getElementById('deploy-status');
+    const toggle = document.getElementById('deploy-toggle');
+    if (!status.hidden && !wrapper.contains(event.target)) {
+        status.hidden = true;
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+});
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const status = document.getElementById('deploy-status');
+    if (!status.hidden) {
+        status.hidden = true;
+        document.getElementById('deploy-toggle').setAttribute('aria-expanded', 'false');
+    }
 });
 document.getElementById('profile').addEventListener('click', () => { document.getElementById('profile-menu').hidden = !document.getElementById('profile-menu').hidden; });
 document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of Save The File?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
