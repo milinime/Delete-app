@@ -24,8 +24,8 @@ function showStep(index) {
             [t('Title'), document.getElementById('title').value],
             [t('File'), fileInput.files[0]?.name || t('None')],
             [t('Condition'), condition],
-            ...(mode === '2048' ? [['2048 retries', gameAttemptsInput.value]] : []),
-            ...(mode === 'game' ? [['Code length', `${gameSlotCount} digits`], ['Server clues', `${clueCountForSlots(gameSlotCount)} clues`]] : []),
+            ...(mode === '2048' ? [[t('2048 retries'), gameAttemptsInput.value]] : []),
+            ...(mode === 'game' ? [[t('Code length'), `${gameSlotCount} ${t('digits')}`], [t('Server clues'), `${clueCountForSlots(gameSlotCount)} ${t('clues')}`]] : []),
             [t('Countdown'), formatDuration(getDuration())],
         ];
         items.forEach(([label, val]) => {
@@ -195,25 +195,25 @@ document.querySelectorAll('.game-code-fields input').forEach((digitInput, index,
 
 document.querySelectorAll('.next').forEach((button) => button.addEventListener('click', () => {
     if (currentStep === 0) {
-        if (!titleInput.value.trim()) { document.getElementById('title-warning').textContent = 'You need to fill: Challenge title'; return; }
-        if (!fileInput.files[0]) { document.getElementById('title-warning').textContent = 'You need to fill: File to protect'; return; }
+        if (!titleInput.value.trim()) { document.getElementById('title-warning').textContent = t('You need to fill: Challenge title'); return; }
+        if (!fileInput.files[0]) { document.getElementById('title-warning').textContent = t('You need to fill: File to protect'); return; }
     }
     if (currentStep === 1) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
         const warning = document.getElementById('condition-warning');
-        if (mode === 'custom' && !conditionInput.value.trim()) { warning.textContent = 'You need to fill: Write a condition'; warning.hidden = false; return; }
-        if (['game', '2048'].includes(mode) && !gameHintInput.value.trim()) { warning.textContent = 'You need to fill: Hint for the recipient'; warning.hidden = false; return; }
-        if (mode === '2048' && (!gameAttemptsInput.value || Number(gameAttemptsInput.value) < 1)) { warning.textContent = 'You need to fill: 2048 retries'; warning.hidden = false; return; }
+        if (mode === 'custom' && !conditionInput.value.trim()) { warning.textContent = t('You need to fill: Write a condition'); warning.hidden = false; return; }
+        if (['game', '2048'].includes(mode) && !gameHintInput.value.trim()) { warning.textContent = t('You need to fill: Hint for the recipient'); warning.hidden = false; return; }
+        if (mode === '2048' && (!gameAttemptsInput.value || Number(gameAttemptsInput.value) < 1)) { warning.textContent = t('You need to fill: 2048 retries'); warning.hidden = false; return; }
         if (mode === 'game') {
             const slots = [...gameCodeFields.querySelectorAll('input')];
             const missing = slots.findIndex((input) => !/^\d$/.test(input.value));
-            if (missing >= 0) { warning.textContent = `You need to fill: Secret digit ${missing + 1}`; warning.hidden = false; slots[missing].focus(); return; }
+            if (missing >= 0) { warning.textContent = `${t('You need to fill: Secret digit')} ${missing + 1}`; warning.hidden = false; slots[missing].focus(); return; }
         }
         warning.hidden = true;
     }
     if (currentStep === 2) {
         const warning = document.getElementById('countdown-warning');
-        if (getDuration() < 60) { warning.textContent = 'You need to fill: Countdown (at least 1 minute)'; warning.hidden = false; return; }
+        if (getDuration() < 60) { warning.textContent = t('You need to fill: Countdown (at least 1 minute)'); warning.hidden = false; return; }
         warning.hidden = true;
     }
     showStep(currentStep + 1);
@@ -362,7 +362,7 @@ function renderGameCodeSlots() {
     gameCodeFields.replaceChildren();
     for (let index = 0; index < gameSlotCount; index += 1) {
         const label = document.createElement('label');
-        label.textContent = `Secret digit ${index + 1}`;
+        label.textContent = `${t('Secret digit')} ${index + 1}`;
         const input = document.createElement('input');
         input.name = `gameDigit${index + 1}`; input.type = 'text'; input.inputMode = 'numeric'; input.maxLength = 1; input.pattern = '[0-9]'; input.required = true;
         input.value = existing[index] || ''; input.className = 'game-digit-slot slot-entering';
@@ -370,7 +370,7 @@ function renderGameCodeSlots() {
         input.addEventListener('keydown', (event) => { if (event.key === 'Backspace' && !input.value) { const inputs = [...gameCodeFields.querySelectorAll('input')]; const position = inputs.indexOf(input); if (inputs[position - 1]) inputs[position - 1].focus(); } });
         label.appendChild(input); gameCodeFields.appendChild(label);
     }
-    gameSlotCountLabel.textContent = String(gameSlotCount); gameDigitCountInput.value = String(gameSlotCount); gameCluePreview.textContent = `${clueCountForSlots(gameSlotCount)} clues`;
+    gameSlotCountLabel.textContent = String(gameSlotCount); gameDigitCountInput.value = String(gameSlotCount); gameCluePreview.textContent = `${clueCountForSlots(gameSlotCount)} ${t('clues')}`;
 }
 renderGameCodeSlots();
 document.querySelector('input[name="conditionMode"]:checked')?.dispatchEvent(new Event('change', { bubbles: true }));

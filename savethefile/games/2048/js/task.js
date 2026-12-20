@@ -7,23 +7,25 @@
     alertBox.className = "task-alert" + (kind ? " " + kind : "");
   }
 
+  function translate(value) { return typeof window.t === 'function' ? window.t(value) : value; }
+
   function showRetries(remaining) {
     if (remaining <= 0) {
-      setAlert("The file is gone.", "danger");
+      setAlert(translate("The file is gone."), "danger");
       return;
     }
-    setAlert("Watch out ! You have " + remaining + " retries pending or the file gets destroyed in the game tab.", "warning");
+    setAlert(translate("Watch out ! You have ") + remaining + translate(" retries pending or the file gets destroyed in the game tab."), "warning");
   }
 
   if (!token) {
-    setAlert("This game link is missing its task token.", "danger");
+    setAlert(translate("This game link is missing its task token."), "danger");
     return;
   }
 
   fetch("/api/user/tasks/" + encodeURIComponent(token) + "/game/config", { credentials: "same-origin", cache: "no-store" })
     .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
     .then(function (result) {
-      if (!result.ok || result.data.game !== "2048") throw new Error(result.data.error || "This game is unavailable.");
+      if (!result.ok || result.data.game !== "2048") throw new Error(result.data.error || translate("This game is unavailable."));
       showRetries(Number(result.data.attemptsRemaining || 0));
     })
     .catch(function (error) { setAlert(error.message, "danger"); });
@@ -34,7 +36,7 @@
     if (event.data && event.data.type === "game-2048-attempts") showRetries(Number(event.data.remaining || 0));
     if (event.data && event.data.type === "game-2048-exhausted") {
       exhausted = true;
-      setAlert("The file is gone.", "danger");
+      setAlert(translate("The file is gone."), "danger");
       window.dispatchEvent(new CustomEvent("game-2048-stop"));
     }
   });

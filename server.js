@@ -1548,10 +1548,16 @@ function firstHtmlFile(directory) {
         .sort((first, second) => first.localeCompare(second))[0];
 }
 
-function sendNotFound(res) {
+function localeFromPath(requestPath) {
+    const match = String(requestPath || '').match(/^\/(en|fr|de)(?=\/|$)/);
+    return match ? match[1] : 'en';
+}
+
+function sendNotFound(res, locale = 'en') {
+    const safeLocale = ['en', 'fr', 'de'].includes(locale) ? locale : 'en';
     try {
         let content = fs.readFileSync(path.join(rootDir, '404.html'));
-        const connectionAssets = '<link rel="stylesheet" href="/connection.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = "en";</script><script src="/locale.js"></script>';
+        const connectionAssets = `<link rel="icon" type="image/x-icon" href="/favicon.ico"><link rel="stylesheet" href="/connection.css"><link rel="stylesheet" href="/locale.css"><script src="/connection.js" defer></script><script>window.APP_LOCALE = ${JSON.stringify(safeLocale)};</script><script src="/locale.js"></script>`;
         content = Buffer.from(content.toString('utf8').replace('</head>', `${connectionAssets}</head>`));
         res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(content);
@@ -1578,14 +1584,14 @@ const staticServer = http.createServer(async (req, res) => {
 
     const requestedPath = path.resolve(rootDir, `.${assetPath}`);
     if (requestedPath !== rootDir && !requestedPath.startsWith(`${rootDir}${path.sep}`)) {
-        sendNotFound(res);
+        sendNotFound(res, locale || 'en');
         return;
     }
     const relativePath = path.relative(rootDir, requestedPath);
     const pathParts = relativePath.split(path.sep);
     const hasSensitiveName = pathParts.some((part) => part.startsWith('.') || sensitiveNames.has(part) || part.endsWith('.env') || part.endsWith('.pem') || part.endsWith('.key') || part.endsWith('.log'));
     if (hasSensitiveName || requestedPath === privateDir || requestedPath.startsWith(`${privateDir}${path.sep}`) || requestedPath === feedbackDir || requestedPath.startsWith(`${feedbackDir}${path.sep}`) || requestedPath === logFile) {
-        sendNotFound(res);
+        sendNotFound(res, locale || 'en');
         return;
     }
 
@@ -1607,7 +1613,7 @@ const staticServer = http.createServer(async (req, res) => {
             }
             const htmlFile = firstHtmlFile(requestedPath);
             if (!htmlFile) {
-                sendNotFound(res);
+                sendNotFound(res, locale || 'en');
                 return;
             }
             filePath = path.join(requestedPath, htmlFile);
@@ -1640,7 +1646,7 @@ const staticServer = http.createServer(async (req, res) => {
         if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
             console.error(`Error loading ${filePath}:`, err.message);
         }
-        sendNotFound(res);
+        sendNotFound(res, locale || 'en');
     }
 });
 

@@ -45,7 +45,7 @@ async function send(endpoint, body) {
         body: JSON.stringify(body),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Request failed.');
+    if (!response.ok) throw new Error(result.error || t('Request failed.'));
     return result;
 }
 
@@ -54,7 +54,7 @@ function startCooldown(buttonId, timerSpanId, seconds) {
     if (!button) return;
     clearInterval(regCooldownInterval);
     button.disabled = true;
-    button.textContent = 'Resend code in ';
+    button.textContent = t('Resend code in') + ' ';
     const span = document.createElement('span');
     span.id = timerSpanId;
     span.textContent = String(seconds);
@@ -66,7 +66,7 @@ function startCooldown(buttonId, timerSpanId, seconds) {
         if (remaining <= 0) {
             clearInterval(regCooldownInterval);
             button.disabled = false;
-            button.textContent = 'Resend code';
+            button.textContent = t('Resend code');
         } else {
             span.textContent = String(remaining);
         }
@@ -78,7 +78,7 @@ loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submitBtn = loginForm.querySelector('button[type="submit"]');
     submitBtn.disabled = true;
-    showMessage('Signing in...', false);
+    showMessage(t('Signing in...'), false);
     try {
         const payload = Object.fromEntries(new FormData(loginForm));
         await send('/api/auth/login', payload);
@@ -93,18 +93,18 @@ loginForm.addEventListener('submit', async (event) => {
 async function handleRegisterSendCode() {
     const emailInput = document.getElementById('email');
     const email = emailInput.value.trim();
-    if (!email) return showMessage('Enter your email address.');
-    if (!/^\S+@\S+\.\S+$/.test(email)) return showMessage('Enter a valid email address.');
+    if (!email) return showMessage(t('Enter your email address.'));
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showMessage(t('Enter a valid email address.'));
     regEmail = email;
     const hpField = document.getElementById('hp-register');
-    showMessage('Sending verification code...', false);
+    showMessage(t('Sending verification code...'), false);
     try {
         const result = await send('/api/auth/request-code', { email, hp_field: hpField ? hpField.value : '' });
         regCode = '';
         document.getElementById('code').value = '';
         showMessage(result.verificationCode
-            ? `Verification code (email delivery off): ${result.verificationCode}`
-            : (result.message || 'Verification code sent. Check your inbox.'), false);
+            ? `${t('Verification code (email delivery off):')} ${result.verificationCode}`
+            : (result.message || t('Verification code sent. Check your inbox.')), false);
         showRegisterStep(2);
         startCooldown('resend-code', 'reg-cooldown', Number(result.cooldownSeconds) || 60);
         document.getElementById('code').focus();
@@ -132,16 +132,16 @@ document.getElementById('verify-code').addEventListener('click', async () => {
     const code = codeInput.value.trim();
     if (!regEmail) {
         showRegisterStep(1);
-        return showMessage('Enter your email address first.');
+        return showMessage(t('Enter your email address first.'));
     }
-    if (!/^\d{6}$/.test(code)) return showMessage('Enter the 6-digit verification code.');
+    if (!/^\d{6}$/.test(code)) return showMessage(t('Enter the 6-digit verification code.'));
     const verifyButton = document.getElementById('verify-code');
     verifyButton.disabled = true;
-    showMessage('Verifying code...', false);
+    showMessage(t('Verifying code...'), false);
     try {
         await send('/api/auth/verify-code', { email: regEmail, code });
         regCode = code;
-        showMessage('Email verified. Complete your identity.', false);
+        showMessage(t('Email verified. Complete your identity.'), false);
         showRegisterStep(3);
         document.getElementById('username').focus();
     } catch (error) {
@@ -165,7 +165,7 @@ registerForm.addEventListener('submit', async (event) => {
     submitBtn.disabled = true;
 
     if (!regEmail || !/^\d{6}$/.test(regCode)) {
-        showMessage('Verify your email address before creating an account.');
+        showMessage(t('Verify your email address before creating an account.'));
         showRegisterStep(regEmail ? 2 : 1);
         submitBtn.disabled = false;
         return;
@@ -184,10 +184,10 @@ registerForm.addEventListener('submit', async (event) => {
         });
     }
 
-    showMessage('Creating your account...', false);
+    showMessage(t('Creating your account...'), false);
     try {
         await send('/api/auth/register', { email: regEmail, code: regCode, username, password, pfpData });
-        showMessage('Account created successfully! Entering console...', false);
+        showMessage(t('Account created successfully! Entering console...'), false);
         redirectAfterAuth();
     } catch (error) {
         showMessage(error.message);

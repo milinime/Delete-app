@@ -60,7 +60,7 @@ function createTaskCard(task) {
     const time = document.createElement('div');
     time.className = 'task-time';
     const statusSpan = document.createElement('span');
-    statusSpan.textContent = task.status;
+    statusSpan.textContent = t(task.status);
     time.appendChild(statusSpan);
     const clockB = document.createElement('b');
     if (task.status === 'active') {
@@ -91,11 +91,17 @@ function createTaskCard(task) {
 }
 function render() { const tasks = currentTasks(); updateCounts(); document.getElementById('view-label').textContent = t(currentView === 'awaiting' ? 'awaiting files' : 'deployed files'); document.getElementById('page-title').textContent = t(currentView === 'awaiting' ? 'Keep an eye on the clock.' : 'Everything you set in motion.'); taskList.replaceChildren(...tasks.map(createTaskCard)); emptyState.hidden = tasks.length > 0; taskList.hidden = tasks.length === 0; }
 function tickClocks() { taskList.querySelectorAll('[data-expires-at]').forEach((clock) => { clock.textContent = formatTime(Number(clock.dataset.expiresAt) - Date.now()); }); }
+function seenRowText(task) {
+    if (task.hasBeenSeen) return `${t('✅ Seen by:')} ${task.seenByUsername || t('User')}`;
+    return task.gameType
+        ? t('⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.')
+        : t('⚠ Warning: Your file has not been seen yet.');
+}
 function openTaskDetails(task) {
     document.getElementById('task-modal').dataset.taskId = String(task.id);
     document.getElementById('modal-title').textContent = task.title;
     document.getElementById('modal-file').textContent = task.filename;
-    document.getElementById('modal-status').textContent = task.status;
+    document.getElementById('modal-status').textContent = t(task.status);
     const modalHost = document.getElementById('modal-host');
     if (modalHost) modalHost.textContent = task.hostUsername || (currentView === 'hosted' ? t('You') : t('Unknown'));
     document.getElementById('modal-condition').textContent = task.condition;
@@ -108,7 +114,7 @@ function openTaskDetails(task) {
         retryRow = document.createElement('span');
         retryRow.id = 'modal-retries-row';
         retryRow.hidden = true;
-        const label = document.createTextNode('Retries remaining ');
+        const label = document.createTextNode(t('Retries remaining') + ' ');
         const value = document.createElement('b');
         value.id = 'modal-retries';
         retryRow.appendChild(label);
@@ -129,11 +135,7 @@ function openTaskDetails(task) {
     }
     seenRow.hidden = currentView !== 'hosted' || !task.hostToken;
     seenRow.className = task.hasBeenSeen ? 'seen-status seen' : 'seen-status';
-    seenRow.textContent = task.hasBeenSeen
-        ? `✅ Seen by: ${task.seenByUsername || 'User'}`
-        : task.gameType
-            ? '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.'
-            : '⚠ Warning: Your file has not been seen yet.';
+    seenRow.textContent = seenRowText(task);
 
     // Complete absolute HTTPS share URL
     const fullShareUrl = toAbsoluteShareUrl(task.userUrl);
@@ -147,13 +149,13 @@ function openTaskDetails(task) {
     if (defuseTextBtn) {
         defuseTextBtn.hidden = !(currentView === 'hosted' && task.status === 'active' && !task.gameType && task.hostToken);
         defuseTextBtn.onclick = async () => {
-            if (!confirm('Defuse this text condition and unlock the file for the recipient?')) return;
+            if (!confirm(t('Defuse this text condition and unlock the file for the recipient?'))) return;
             defuseTextBtn.disabled = true;
             const response = await fetch(`/api/host/tasks/${encodeURIComponent(task.hostToken)}/defuse`, { method: 'POST' });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) {
                 defuseTextBtn.disabled = false;
-                alert(result.error || 'The file could not be defused.');
+                alert(result.error || t('The file could not be defused.'));
                 return;
             }
             closeTaskDetails();
@@ -165,13 +167,13 @@ function openTaskDetails(task) {
         const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;
         removeFileBtn.hidden = !isHostedDefused;
         removeFileBtn.onclick = async () => {
-            if (!confirm('Warning: this permanently removes the defused file from the server and sets its availability timer to 00:00:00. Continue?')) return;
+            if (!confirm(t('Warning: this permanently removes the defused file from the server and sets its availability timer to 00:00:00. Continue?'))) return;
             removeFileBtn.disabled = true;
             const response = await fetch(`/api/tasks/${task.id}/remove-file`, { method: 'POST' });
             if (!response.ok) {
                 removeFileBtn.disabled = false;
                 const result = await response.json().catch(() => ({}));
-                alert(result.error || 'The file could not be removed from the server.');
+                alert(result.error || t('The file could not be removed from the server.'));
                 return;
             }
             closeTaskDetails();
@@ -181,13 +183,13 @@ function openTaskDetails(task) {
     if (abortBtn) {
         abortBtn.hidden = !(currentView === 'hosted' && task.status === 'active');
         abortBtn.onclick = async () => {
-            if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return;
+            if (!confirm(t('Abort this challenge? The file will be removed and you will lose 15 points.'))) return;
             abortBtn.disabled = true;
             const res = await fetch(`/api/host/tasks/${task.hostToken}/abort`, { method: 'POST' });
             if (!res.ok) {
                 abortBtn.disabled = false;
                 const errData = await res.json().catch(() => ({}));
-                alert(errData.error || 'The challenge could not be aborted.');
+                alert(errData.error || t('The challenge could not be aborted.'));
                 return;
             }
             closeTaskDetails();
@@ -219,7 +221,7 @@ async function loadDashboard() {
             launchBtn.style.opacity = '0.35';
             launchBtn.style.pointerEvents = 'none';
             launchBtn.style.cursor = 'not-allowed';
-            launchBtn.setAttribute('title', 'Log in to deploy a file');
+            launchBtn.setAttribute('title', t('Log in to deploy a file'));
         }
         document.querySelectorAll('.rail .nav-item:not(.tool-link)').forEach((btn) => {
             btn.style.opacity = '0.45';
@@ -258,11 +260,7 @@ async function loadDashboard() {
             const seenRow = document.getElementById('modal-seen-row');
             if (seenRow) {
                 seenRow.className = modalTask.hasBeenSeen ? 'seen-status seen' : 'seen-status';
-                seenRow.textContent = modalTask.hasBeenSeen
-                    ? `✅ Seen by: ${modalTask.seenByUsername || 'User'}`
-                    : modalTask.gameType
-                        ? '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.'
-                        : '⚠ Warning: Your file has not been seen yet.';
+                seenRow.textContent = seenRowText(modalTask);
             }
         }
     }
@@ -283,7 +281,7 @@ async function loadDashboard() {
             if (card) {
                 const clock = card.querySelector('.task-time b');
                 const statusSpan = card.querySelector('.task-time span');
-                if (statusSpan) statusSpan.textContent = task.status;
+                if (statusSpan) statusSpan.textContent = t(task.status);
                 if (clock) {
                     if (task.status === 'active') {
                         clock.dataset.expiresAt = task.expiresAt;
@@ -340,7 +338,7 @@ document.addEventListener('keydown', (event) => {
 });
 document.getElementById('profile').addEventListener('click', () => { document.getElementById('profile-menu').hidden = !document.getElementById('profile-menu').hidden; });
 document.getElementById('logout').addEventListener('click', async () => { if (confirm(t('Log out of Save The File?'))) { await fetch('/api/auth/logout', { method: 'POST' }); location.href = localizedPath('/auth/'); } });
-taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm('Delete this resolved task from your list?')) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || 'The task could not be deleted.'); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm('Abort this challenge? The file will be removed and you will lose 15 points.')) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || 'The challenge could not be aborted.'); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
+taskList.addEventListener('click', async (event) => { const deleteButton = event.target.closest('.delete-task'); if (deleteButton) { if (!confirm(t('Delete this resolved task from your list?'))) return; const response = await fetch(`/api/tasks/${deleteButton.dataset.taskId}`, { method: 'DELETE' }); if (!response.ok) { alert((await response.json()).error || t('The task could not be deleted.')); return; } await loadDashboard(); return; } const abortButton = event.target.closest('.abort-task'); if (abortButton) { if (!confirm(t('Abort this challenge? The file will be removed and you will lose 15 points.'))) return; abortButton.disabled = true; const response = await fetch(`/api/host/tasks/${abortButton.dataset.token}/abort`, { method: 'POST' }); if (!response.ok) { abortButton.disabled = false; alert((await response.json()).error || t('The challenge could not be aborted.')); return; } await loadDashboard(); return; } const card = event.target.closest('.task-card'); if (card) { const task = currentTasks().find((item) => String(item.id) === card.dataset.taskId); if (task) openTaskDetails(task); } });
 document.getElementById('close-task-modal').addEventListener('click', closeTaskDetails);
 document.getElementById('task-modal').addEventListener('click', (event) => { if (event.target.id === 'task-modal') closeTaskDetails(); });
 document.getElementById('copy-task-link').addEventListener('click', async () => { await navigator.clipboard.writeText(document.getElementById('modal-link').value); document.getElementById('copy-task-link').textContent = t('Copied'); });

@@ -45,7 +45,7 @@ function render(nextTask) {
     updateClocks();
     if (task.gameType === '2048' && task.status === 'active') {
         gameAlert.hidden = false;
-        gameAlert.textContent = `Alert : You have ${task.gameAttemptsRemaining} retries to solve this game otherwise no matter the time countdown you lose the file Make it count !`;
+        gameAlert.textContent = `${t('Alert : You have')} ${task.gameAttemptsRemaining} ${t('retries to solve this game otherwise no matter the time countdown you lose the file Make it count !')}`;
     } else {
         gameAlert.hidden = true;
     }

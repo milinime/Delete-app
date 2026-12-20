@@ -113,7 +113,7 @@ function addClueRow(container, code, exact, misplaced) {
     codeSpan.textContent = code.split('').join(' ');
     const resultSpan = document.createElement('span');
     resultSpan.className = 'result';
-    resultSpan.textContent = `${exact} exact / ${misplaced} misplaced`;
+    resultSpan.textContent = `${exact} ${t('exact')} / ${misplaced} ${t('misplaced')}`;
     row.append(codeSpan, resultSpan);
     container.appendChild(row);
 }
@@ -147,7 +147,7 @@ async function initTrial() {
             return;
         }
         trialData = await res.json();
-        if (!res.ok) throw new Error(trialData.error || 'Failed to open trial.');
+        if (!res.ok) throw new Error(trialData.error || t('Failed to open trial.'));
 
         if (trialData.status === 'defused') {
             loading.hidden = true;
@@ -227,13 +227,13 @@ form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const guess = digits.map((d) => d.value).join('');
     if (!/^\d{3}$/.test(guess) || submitBtn.disabled) {
-        guessStatus.textContent = 'Please enter three digits before submitting.';
+        guessStatus.textContent = t('Please enter three digits before submitting.');
         guessStatus.className = 'message error';
         return;
     }
 
     submitBtn.disabled = true;
-    guessStatus.textContent = 'Checking code against Main Server...';
+    guessStatus.textContent = t('Checking code against Main Server...');
     guessStatus.className = 'message';
 
     try {
@@ -256,14 +256,14 @@ form.addEventListener('submit', async (e) => {
             return;
         }
 
-        if (!res.ok) throw new Error(result.error || 'Failed to check code.');
+        if (!res.ok) throw new Error(result.error || t('Failed to check code.'));
 
         if (result.won) {
             showWinState();
         } else {
             attemptsContainer.hidden = false;
             addClueRow(attemptsList, guess, result.exact, result.misplaced);
-            guessStatus.textContent = `Attempt ${guess}: ${result.exact} exact, ${result.misplaced} misplaced. Keep going!`;
+            guessStatus.textContent = `${t('Attempt')} ${guess}: ${result.exact} ${t('exact')}, ${result.misplaced} ${t('misplaced')}. ${t('Keep going!')}`;
             guessStatus.className = 'message error';
             digits.forEach((d) => { d.value = ''; });
             submitBtn.disabled = false;

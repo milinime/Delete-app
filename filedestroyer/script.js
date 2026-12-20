@@ -38,10 +38,10 @@
                     ctx.fillStyle = '#00ff66';
                     ctx.font = '22px monospace';
                     ctx.textAlign = 'center';
-                    ctx.fillText(`[FILE: ${selectedFile.name}]`, canvas.width / 2, canvas.height / 2 - 10);
+                    ctx.fillText(`[${t('File').toUpperCase()}: ${selectedFile.name}]`, canvas.width / 2, canvas.height / 2 - 10);
                     ctx.fillStyle = '#888';
                     ctx.font = '14px monospace';
-                    ctx.fillText(`${selectedFile.size} Bytes Loaded`, canvas.width / 2, canvas.height / 2 + 20);
+                    ctx.fillText(`${selectedFile.size} ${t('Bytes Loaded')}`, canvas.width / 2, canvas.height / 2 + 20);
                 }
                 wipeBtn.disabled = false;
                 wipeBtn.style.backgroundColor = '#ff3e3e';
