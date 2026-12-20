@@ -71,6 +71,18 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions (expires_at);
 
+-- Email verification state is persisted so it survives restarts and multiple instances.
+CREATE TABLE IF NOT EXISTS verification_codes (
+    email TEXT PRIMARY KEY,
+    code TEXT,
+    method TEXT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    last_sent_at BIGINT NOT NULL,
+    attempts INT NOT NULL DEFAULT 0,
+    verified BOOLEAN NOT NULL DEFAULT FALSE,
+    verified_at BIGINT
+);
+
 -- 4. TASKS TABLE
 CREATE TABLE IF NOT EXISTS tasks (
     id BIGINT PRIMARY KEY,

@@ -13,9 +13,7 @@ let task = null;
 let pollTimer;
 
 function showStep(index) {
-        document.getElementById('host-status').textContent = task.defusedBy === task.hostUsername
-            ? t('You defused the text condition. The file is unlocked for the recipient.')
-            : t('The file was defused by the recipient.');
+    currentStep = index;
     steps.forEach((step, stepIndex) => step.classList.toggle('active', stepIndex === index));
     if (index === 3) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;

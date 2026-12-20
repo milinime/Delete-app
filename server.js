@@ -7,7 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
 const { createDb } = require('./lib/supabase_db');
-const { refreshDeployQuota, consumeDeployQuota, guessFeedback, cluesFor } = require('./lib/pure');
+const { refreshDeployQuota, consumeDeployQuota, guessFeedback, cluesFor, has2048Moves } = require('./lib/pure');
 const bcrypt = require('bcryptjs');
 const { isCleanText } = require('./moderation');
 
@@ -1206,7 +1206,8 @@ function replay2048(seed, moves) {
         }
         if (JSON.stringify(board) !== before) addTile();
     }
-    return { board, won: board.some((column) => column.includes(2048)) };
+    const won = board.some((column) => column.includes(2048));
+    return { board, won, lost: !won && !has2048Moves(board) };
 }
 
 app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 120, 60 * 60 * 1000), async (req, res) => {
@@ -1220,6 +1221,12 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
         if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const remaining = Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1));
         if (remaining <= 0) return json(res, 409, { error: 'No retries remain.' });
+        const moves = req.body?.moves;
+        if (!task.game_seed || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
+            return json(res, 400, { error: 'The failed board proof is invalid.' });
+        }
+        const replay = replay2048(task.game_seed, moves);
+        if (!replay.lost) return json(res, 400, { error: 'The submitted board is not a verified game loss.' });
         const nextRemaining = remaining - 1;
         if (nextRemaining > 0) {
             const updated = await db.collection('tasks').updateOne({ id: task.id, status: 'active', game_attempts_remaining: remaining }, { $set: { game_attempts_remaining: nextRemaining } });

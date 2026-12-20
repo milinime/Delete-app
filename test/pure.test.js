@@ -1,6 +1,6 @@
 // Minimal test runner for the server's pure logic. No database required.
 // Run with: npm test
-const { replay2048, guessFeedback, clueGuessesFor, cluesFor, refreshDeployQuota, consumeDeployQuota } = require('../lib/pure');
+const { replay2048, has2048Moves, guessFeedback, clueGuessesFor, cluesFor, refreshDeployQuota, consumeDeployQuota } = require('../lib/pure');
 
 let passed = 0;
 let failed = 0;
@@ -120,6 +120,15 @@ test('replay2048: merges adjacent equal tiles', () => {
 test('replay2048: won flag only when 2048 reached', () => {
     const { won } = replay2048('seed', [0, 1, 2, 3]);
     assertEqual(won, false);
+});
+test('2048: detects full boards with no legal moves', () => {
+    const board = Array.from({ length: 4 }, (_, x) => Array.from({ length: 4 }, (_, y) => (x + y) % 2 ? 4 : 2));
+    assertEqual(has2048Moves(board), false);
+});
+test('2048: detects legal moves on empty or mergeable boards', () => {
+    assertEqual(has2048Moves(Array.from({ length: 4 }, () => Array(4).fill(0))), true);
+    const board = Array.from({ length: 4 }, (_, x) => Array.from({ length: 4 }, (_, y) => x === 0 && y < 2 ? 2 : 4));
+    assertEqual(has2048Moves(board), true);
 });
 
 // ---------- deploy quota ----------

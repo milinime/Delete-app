@@ -139,7 +139,11 @@ window.addEventListener('message', async (event) => {
     if (!gameFrame || event.source !== gameFrame.contentWindow) return;
     if (!task || !['game-won', 'game-2048-won', 'game-2048-failed'].includes(event.data?.type)) return;
     if (event.data.type === 'game-2048-failed') {
-        const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/2048/fail`, { method: 'POST' });
+        const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/game/2048/fail`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ moves: event.data.moves }),
+        });
         const result = await response.json();
         if (!response.ok) return;
         task.gameAttemptsRemaining = result.attemptsRemaining;

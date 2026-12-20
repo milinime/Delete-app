@@ -124,7 +124,7 @@ GameManager.prototype.actuate = function () {
   if (this.over && !this.won) {
     if (!this.failureReported && window.parent !== window) {
       this.failureReported = true;
-      window.parent.postMessage({ type: "game-2048-failed" }, window.location.origin);
+      window.parent.postMessage({ type: "game-2048-failed", moves: this.moveHistory.slice() }, window.location.origin);
     }
     var self = this;
     window.setTimeout(function () {
