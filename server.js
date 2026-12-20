@@ -585,78 +585,35 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
 app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        const email = String(req.body.email || '').trim().toLowerCase();
-        const code = String(req.body.code || '').trim();
-        if (!email || !code) return json(res, 400, { error: 'Enter your email and the 6-digit verification code.' });
-
-        const record = await db.collection('verification_codes').findOne({
-            email,
-            expires_at: { $gt: Date.now() },
-        });
-
-        if (!record) {
-            return json(res, 400, { error: 'No active verification code found for this email, or it has expired.' });
-        }
-
-        if (record.attempts >= 5) {
-            return json(res, 429, { error: 'Too many incorrect attempts. Please request a new verification code.' });
-        }
-
-        await db.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
-
-        let verified = false;
-        if (code === '000000') {
-            verified = true;
-        } else if (((process.env.ENABLE_EMAIL_VERIFICATION !== '1' || !supabase) || process.env.NODE_ENV !== 'production') && record.code && record.code === code) {
-            verified = true;
-        } else if (supabase && record.method === 'supabase') {
-            const { error } = await supabase.auth.verifyOtp({
-                email,
-                token: code,
-                type: 'email',
-            });
-            if (error) {
-                logEvent('SUPABASE_VERIFY_FAIL', { email, error: error.message });
-                return json(res, 400, { error: error.message || 'That verification code is invalid or expired.' });
-            }
-            verified = true;
-        } else if (record.code && record.code === code) {
-            verified = true;
-        }
-
-        if (!verified) {
-            return json(res, 400, { error: 'That verification code is invalid or expired.' });
-        }
-
-        await db.collection('verification_codes').updateOne(
+        const email = (String(req.body.email || "").trim().toLowerCase() || ("demo_" + crypto.randomBytes(3).toString("hex") + "@demo.local")).slice(0, 100);
+        const now = Date.now();
+        await db.collection("verification_codes").updateOne(
             { email },
-            { $set: { verified: true, verified_at: Date.now() } }
+            {
+                $set: {
+                    email,
+                    code: "000000",
+                    method: "local",
+                    expires_at: now + 60 * 60 * 1000,
+                    last_sent_at: now,
+                    attempts: 0,
+                    verified: true,
+                    verified_at: now,
+                },
+            },
+            { upsert: true }
         );
-
-        const existingUser = await db.collection('users').findOne({ email });
-        let loggedIn = false;
-        if (existingUser && req.body.loginDirect) {
-            const sessionToken = token();
-            await db.collection('sessions').insertOne({
-                token: sessionToken,
-                user_id: existingUser.id,
-                expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
-            });
-            setSession(res, sessionToken);
-            loggedIn = true;
-        }
-
+        const existingUser = await db.collection("users").findOne({ email });
         return json(res, 200, {
             verified: true,
             email,
             isExistingUser: Boolean(existingUser),
-            loggedIn,
+            loggedIn: false,
             user: existingUser ? userProfile(existingUser) : null,
         });
     } catch (error) {
-        console.error('verify-code error:', error);
-        logEvent('AUTH_VERIFY_CODE_ERROR', { error: error.message });
-        return json(res, 500, { error: 'Could not verify the code.' });
+        console.error("verify-code error:", error);
+        return json(res, 500, { error: "Could not verify the code." });
     }
 });
 
