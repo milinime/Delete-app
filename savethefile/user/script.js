@@ -69,7 +69,7 @@ function updateClocks() {
     document.getElementById('countdown').textContent = formatDuration(remainingMs);
     document.getElementById('game-countdown').textContent = formatDuration(remainingMs);
     if (task.status === 'defused') {
-        document.getElementById('result-copy').textContent = `${t('This read-only result link expires in')} ${formatDuration(task.resolutionExpiresAt - Date.now())}${t('. The file itself is no longer available.')}`;
+        document.getElementById('result-copy').textContent = `${t('This read-only result link expires in')} ${formatDuration(task.resolutionExpiresAt - Date.now())}${t('. The task itself is terminated.')}`;
     }
 }
 
