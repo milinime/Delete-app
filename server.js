@@ -319,19 +319,24 @@ async function expireTasks() {
     }
     for (const task of expired) {
         const recipient = await db.task_recipients.findByTask(task.id);
-        const hostScore = recipient ? 20 : -5;
+        const isCustomCondition = !task.game_type;
+        const hostScore = isCustomCondition ? 0 : recipient ? 20 : -5;
         const { modifiedCount } = await db.tasks.update(task.id, {
             status: 'expired',
             resolution_expires_at: now + 24 * 60 * 60 * 1000,
             resolution_score: hostScore,
-            resolution_reason: recipient ? null : 'unseen_expired',
+            resolution_reason: !isCustomCondition && !recipient ? 'unseen_expired' : null,
             file_available: false,
             encrypted_path: '',
         }, { status: 'active' });
         if (!modifiedCount) continue;
-        await db.user_stats.inc(task.host_user_id, { score: hostScore, ultimatums_posed: 1 });
-        if (recipient) await db.user_stats.inc(recipient.user_id, { defusal_failed: 1, score: -10 });
-        logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id, seen: Boolean(recipient), hostScore });
+        if (isCustomCondition) {
+            await db.user_stats.inc(task.host_user_id, { ultimatums_posed: 1 });
+        } else {
+            await db.user_stats.inc(task.host_user_id, { score: hostScore, ultimatums_posed: 1 });
+            if (recipient) await db.user_stats.inc(recipient.user_id, { defusal_failed: 1, score: -10 });
+        }
+        logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id, seen: Boolean(recipient), hostScore, customCondition: isCustomCondition });
     }
 }
 
@@ -1008,7 +1013,10 @@ app.get('/api/user/tasks/:token', async (req, res) => {
             task.host_username = host ? host.username : null;
         }
         return json(res, 200, publicTask(task, requestBaseUrl(req)));
-    } catch (error) { return json(res, 500, { error: 'This task could not be opened.' }); }
+    } catch (error) {
+        logEvent('RECIPIENT_TASK_OPEN_ERROR', { message: error.message });
+        return json(res, 500, { error: 'This task could not be opened.' });
+    }
 });
 
 app.post('/api/user/tasks/:token/defuse', async (req, res) => {
@@ -1043,24 +1051,26 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
                     resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
                     resolved_remaining_ms: remaining,
                     defused_by_user_id: user.id,
-                    resolution_score: 15,
+                    resolution_score: task.game_type ? 15 : 0,
                 },
             }
         );
         if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
 
-        await db.collection('user_stats').updateOne(
-            { user_id: user.id },
-            { $inc: { score: 15, defusal_cleared: 1 } },
-            { upsert: true }
-        );
-        await db.collection('user_stats').updateOne(
-            { user_id: task.host_user_id },
-            { $inc: { score: -15 } },
-            { upsert: true }
-        );
+        if (task.game_type) {
+            await db.collection('user_stats').updateOne(
+                { user_id: user.id },
+                { $inc: { score: 15, defusal_cleared: 1 } },
+                { upsert: true }
+            );
+            await db.collection('user_stats').updateOne(
+                { user_id: task.host_user_id },
+                { $inc: { score: -15 } },
+                { upsert: true }
+            );
+        }
         logEvent('ULTIMATUM_DEFUSED', { taskId: task.id, hostUserId: task.host_user_id, recipientUserId: user.id });
-        return json(res, 200, publicTask({ ...task, status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_user_id: user.id, defused_by_username: user.username, resolution_score: 15 }, requestBaseUrl(req)));
+        return json(res, 200, publicTask({ ...task, status: 'defused', defused_at: resolvedAt, resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000, resolved_remaining_ms: remaining, defused_by_user_id: user.id, defused_by_username: user.username, resolution_score: task.game_type ? 15 : 0 }, requestBaseUrl(req)));
     } catch (error) { return json(res, 500, { error: 'The file could not be defused.' }); }
 });
 

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS task_recipients (
     created_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
     UNIQUE (task_id, user_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_task_recipients_task_user ON task_recipients (task_id, user_id);
 
 -- 6. TRIALS (Temporary guest trial tasks)
 CREATE TABLE IF NOT EXISTS trials (
