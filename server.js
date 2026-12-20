@@ -516,8 +516,11 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
             });
         }
 
+        // Email delivery is OFF by default: skip the mail provider and hand out
+        // the local code instead. Set ENABLE_EMAIL_VERIFICATION=1 to turn it on.
+        const emailDeliveryEnabled = Boolean(supabase) && process.env.ENABLE_EMAIL_VERIFICATION === '1';
         let sentViaSupabase = false;
-        if (supabase) {
+        if (emailDeliveryEnabled) {
             try {
                 const { error } = await supabase.auth.signInWithOtp({
                     email,
@@ -561,13 +564,16 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
             { upsert: true }
         );
 
+        // The code is returned to the client whenever email delivery is off, so
+        // the local (mail-free) flow works even in production.
+        const exposeCode = Boolean(localCode) && (!sentViaSupabase || !emailDeliveryEnabled || process.env.NODE_ENV !== 'production');
         return json(res, 200, {
             email,
             cooldownSeconds: 60,
             message: sentViaSupabase
                 ? 'Verification code dispatched to your mailbox.'
-                : 'Verification code generated for local development.',
-            ...(localCode && process.env.NODE_ENV !== 'production' ? { verificationCode: localCode } : {}),
+                : 'Verification code generated (email delivery is off).',
+            ...(exposeCode ? { verificationCode: localCode } : {}),
         });
     } catch (error) {
         console.error('request-code error:', error);
@@ -599,9 +605,10 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
         await db.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
 
         let verified = false;
-        // Non-production builds also keep a local code so the flow can be
-        // exercised without a mail provider.
-        if (process.env.NODE_ENV !== 'production' && record.code && record.code === code) {
+        // Offline / mail-free mode (the default): accept the locally generated code.
+        // Also keep the non-production shortcut so the flow works without a mail provider.
+        const emailDeliveryDisabled = process.env.ENABLE_EMAIL_VERIFICATION !== '1' || !supabase;
+        if ((emailDeliveryDisabled || process.env.NODE_ENV !== 'production') && record.code && record.code === code) {
             verified = true;
         } else if (supabase && record.method === 'supabase') {
             const { error } = await supabase.auth.verifyOtp({

@@ -103,7 +103,7 @@ async function handleRegisterSendCode() {
         regCode = '';
         document.getElementById('code').value = '';
         showMessage(result.verificationCode
-            ? `Development code: ${result.verificationCode}`
+            ? `Verification code (email delivery off): ${result.verificationCode}`
             : (result.message || 'Verification code sent. Check your inbox.'), false);
         showRegisterStep(2);
         startCooldown('resend-code', 'reg-cooldown', Number(result.cooldownSeconds) || 60);
