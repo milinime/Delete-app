@@ -4,6 +4,7 @@ const taskPanel = document.getElementById('task-panel');
 const expired = document.getElementById('expired');
 const error = document.getElementById('error');
 const openGameButton = document.getElementById('open-game');
+const defuseTextButton = document.getElementById('defuse-text');
 const loginLink = document.getElementById('login-link');
 const gameAlert = document.getElementById('game-alert');
 const gameFrameWrap = document.getElementById('game-frame-wrap');
@@ -25,6 +26,7 @@ function render(nextTask) {
         expired.hidden = false;
         document.getElementById('expired-file').textContent = task.filename;
         document.getElementById('expired-score').textContent = `${task.resolutionScore > 0 ? '+' : ''}${task.resolutionScore}`;
+        document.getElementById('expired-score-row').hidden = !task.gameType;
         if (task.status === 'aborted') {
             document.getElementById('closed-title').textContent = t('Unable to fetch conditions.');
             document.getElementById('closed-copy').textContent = t('The challenge was aborted. The file has been removed from the server.');
@@ -55,6 +57,7 @@ function render(nextTask) {
         document.getElementById('result-user').textContent = task.defusedBy || t('Recipient');
         document.getElementById('result-time').textContent = formatDuration(task.resolvedRemainingMs);
         document.getElementById('result-score').textContent = `+${task.resolutionScore}`;
+        document.getElementById('result-score').parentElement.hidden = !task.gameType;
         const downloadButton = document.getElementById('download-file');
         downloadButton.hidden = !task.downloadAvailable || !task.downloadUrl;
         downloadButton.href = task.downloadUrl || '#';
@@ -76,6 +79,8 @@ function updateAccountActions() {
     const isAvailable = task.status === 'active' || (task.status === 'defused' && task.downloadAvailable);
     openGameButton.hidden = !isGame || task.status !== 'active';
     openGameButton.disabled = !authChecked || !isAuthenticated;
+    defuseTextButton.hidden = Boolean(task.gameType) || task.status !== 'active';
+    defuseTextButton.disabled = !authChecked || !isAuthenticated;
     loginLink.hidden = !authChecked || isAuthenticated || !isAvailable;
     loginLink.href = `${localizedPath('/auth/')}?returnTo=${encodeURIComponent(location.pathname + location.search)}`;
 }
@@ -88,6 +93,20 @@ openGameButton.addEventListener('click', () => {
     const seedQuery = task.gameType === '2048' && task.gameSeed ? `&seed=${encodeURIComponent(task.gameSeed)}` : '';
     gameFrame.src = `${localizedPath(gamePath)}?task=${encodeURIComponent(token)}${seedQuery}`;
     openGameButton.hidden = true;
+});
+
+defuseTextButton.addEventListener('click', async () => {
+    if (!task || task.gameType || task.status !== 'active' || !isAuthenticated) return;
+    defuseTextButton.disabled = true;
+    try {
+        const response = await fetch(`/api/user/tasks/${encodeURIComponent(token)}/defuse`, { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'The file could not be defused.');
+        render(result);
+    } catch (requestError) {
+        error.textContent = requestError.message;
+        defuseTextButton.disabled = false;
+    }
 });
 
 fullscreenGameButton.addEventListener('click', async () => {

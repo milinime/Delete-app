@@ -131,7 +131,9 @@ function openTaskDetails(task) {
     seenRow.className = task.hasBeenSeen ? 'seen-status seen' : 'seen-status';
     seenRow.textContent = task.hasBeenSeen
         ? `✅ Seen by: ${task.seenByUsername || 'User'}`
-        : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
+        : task.gameType
+            ? '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.'
+            : '⚠ Warning: Your file has not been seen yet.';
 
     // Complete absolute HTTPS share URL
     const fullShareUrl = toAbsoluteShareUrl(task.userUrl);
@@ -240,7 +242,9 @@ async function loadDashboard() {
                 seenRow.className = modalTask.hasBeenSeen ? 'seen-status seen' : 'seen-status';
                 seenRow.textContent = modalTask.hasBeenSeen
                     ? `✅ Seen by: ${modalTask.seenByUsername || 'User'}`
-                    : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
+                    : modalTask.gameType
+                        ? '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.'
+                        : '⚠ Warning: Your file has not been seen yet.';
             }
         }
     }

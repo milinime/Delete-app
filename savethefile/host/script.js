@@ -82,7 +82,9 @@ function renderTask(nextTask) {
     seenStatus.classList.toggle('seen', Boolean(task.hasBeenSeen));
     seenStatus.textContent = task.hasBeenSeen
         ? `✅ Seen by: ${task.seenByUsername || 'User'}`
-        : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
+        : task.gameType
+            ? '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.'
+            : '⚠ Warning: Your file has not been seen yet.';
     let retryRow = document.getElementById('live-retries-row');
     if (!retryRow) {
         retryRow = document.createElement('div');
