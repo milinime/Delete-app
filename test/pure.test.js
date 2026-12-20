@@ -1,6 +1,6 @@
 // Minimal test runner for the server's pure logic. No database required.
 // Run with: npm test
-const { replay2048, has2048Moves, guessFeedback, clueGuessesFor, cluesFor, refreshDeployQuota, consumeDeployQuota } = require('../lib/pure');
+const { replay2048, has2048Moves, validate2048Loss, validate2048Win, guessFeedback, clueGuessesFor, cluesFor, refreshDeployQuota, consumeDeployQuota } = require('../lib/pure');
 
 let passed = 0;
 let failed = 0;
@@ -129,6 +129,35 @@ test('2048: detects legal moves on empty or mergeable boards', () => {
     assertEqual(has2048Moves(Array.from({ length: 4 }, () => Array(4).fill(0))), true);
     const board = Array.from({ length: 4 }, (_, x) => Array.from({ length: 4 }, (_, y) => x === 0 && y < 2 ? 2 : 4));
     assertEqual(has2048Moves(board), true);
+});
+test('2048: replay stops once the board is lost (no extra tiles spawn)', () => {
+    const lossMoves = Array.from({ length: 178 }, (_, index) => index % 4);
+    const atLoss = replay2048('seed-0', lossMoves);
+    assertEqual(atLoss.lost, true);
+    assertEqual(atLoss.won, false);
+    const withExtraMoves = replay2048('seed-0', lossMoves.concat([0, 1, 2, 3]));
+    assertDeepEqual(withExtraMoves.board, atLoss.board, 'board must freeze at the loss');
+    assertEqual(withExtraMoves.lost, true);
+});
+test('2048 loss proof: accepts a replayed terminal board', () => {
+    const moves = Array.from({ length: 178 }, (_, index) => index % 4);
+    const result = validate2048Loss('seed-0', moves);
+    assertEqual(result.ok, true);
+    assertEqual(has2048Moves(result.board), false, 'verified loss has no legal moves');
+});
+test('2048 loss proof: rejects incomplete, wrong-seed, and malformed move lists', () => {
+    const lossMoves = Array.from({ length: 178 }, (_, index) => index % 4);
+    assertEqual(validate2048Loss('seed-0', lossMoves.slice(0, 10)).ok, false, 'non-terminal board');
+    assertEqual(validate2048Loss('seed-1', lossMoves).ok, false, 'different seed');
+    assertEqual(validate2048Loss('seed-0', []).ok, false, 'empty move list');
+    assertEqual(validate2048Loss('seed-0', [0, 1, 4]).ok, false, 'out-of-range direction');
+    assertEqual(validate2048Loss('seed-0', [0, '1']).ok, false, 'non-integer direction');
+    assertEqual(validate2048Loss('', lossMoves).ok, false, 'missing seed');
+    assertEqual(validate2048Loss('seed-0', null).ok, false, 'null moves');
+});
+test('2048 loss proof: rejects a move list that has already won', () => {
+    const moves = Array.from({ length: 178 }, (_, index) => index % 4);
+    assertEqual(validate2048Win('seed-0', moves).ok, false, 'a loss is not a win');
 });
 
 // ---------- deploy quota ----------

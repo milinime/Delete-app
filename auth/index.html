@@ -30,18 +30,39 @@
 
             <form id="register-form" class="auth-form" hidden>
                 <h1>Make an identity.</h1>
-                <p class="muted">No email verification required. Server capacity is capped at 1000 accounts.</p>
+                <p class="muted">Verify your email address to create an account. Server capacity is capped at 1000 accounts.</p>
+                <input type="text" name="hp_field" id="hp-register" class="hp-trap" tabindex="-1" autocomplete="off">
 
-                <label>Username
-                    <input id="username" pattern="[A-Za-z0-9_]{3,24}" placeholder="3-24 characters (letters, numbers, _)" required autocomplete="username">
-                </label>
-                <label>Password
-                    <input id="password" type="password" minlength="8" placeholder="At least 8 characters" required autocomplete="new-password">
-                </label>
-                <label>Profile picture <span class="optional">optional</span>
-                    <input id="pfp" type="file" accept="image/png,image/jpeg,image/webp">
-                </label>
-                <button class="button" type="submit">Create my account</button>
+                <div class="form-step active" data-register-step="1">
+                    <label>Email address
+                        <input id="email" type="email" placeholder="name@domain.com" autocomplete="email" required>
+                    </label>
+                    <button id="send-code" class="button" type="button">Send verification code</button>
+                </div>
+
+                <div class="form-step" data-register-step="2">
+                    <label>Verification code
+                        <input id="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="8" placeholder="000000" autocomplete="one-time-code">
+                    </label>
+                    <div class="button-row">
+                        <button id="verify-code" class="button" type="button">Verify email</button>
+                        <button id="resend-code" class="button secondary" type="button" disabled>Resend code in <span id="reg-cooldown">60</span>s</button>
+                    </div>
+                    <a id="change-email" class="alt-link" href="#">Use a different email address</a>
+                </div>
+
+                <div class="form-step" data-register-step="3">
+                    <label>Username
+                        <input id="username" pattern="[A-Za-z0-9_]{3,24}" placeholder="3-24 characters (letters, numbers, _)" required autocomplete="username">
+                    </label>
+                    <label>Password
+                        <input id="password" type="password" minlength="8" placeholder="At least 8 characters" required autocomplete="new-password">
+                    </label>
+                    <label>Profile picture <span class="optional">optional</span>
+                        <input id="pfp" type="file" accept="image/png,image/jpeg,image/webp">
+                    </label>
+                    <button class="button" type="submit">Create my account</button>
+                </div>
             </form>
 
             <p id="auth-message" class="message"></p>

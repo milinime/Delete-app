@@ -28,9 +28,15 @@
     })
     .catch(function (error) { setAlert(error.message, "danger"); });
 
+  var exhausted = false;
   window.addEventListener("message", function (event) {
     if (event.origin !== window.location.origin || event.source !== window.parent) return;
     if (event.data && event.data.type === "game-2048-attempts") showRetries(Number(event.data.remaining || 0));
-    if (event.data && event.data.type === "game-2048-exhausted") setAlert("The file is gone.", "danger");
+    if (event.data && event.data.type === "game-2048-exhausted") {
+      exhausted = true;
+      setAlert("The file is gone.", "danger");
+      window.dispatchEvent(new CustomEvent("game-2048-stop"));
+    }
   });
+  window.game2048Exhausted = function () { return exhausted; };
 }());

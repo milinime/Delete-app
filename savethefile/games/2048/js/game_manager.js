@@ -19,6 +19,7 @@ function GameManager(size, InputManager, Actuator, StorageManager) {
 
 // Restart the game
 GameManager.prototype.restart = function () {
+  if (typeof window.game2048Exhausted === "function" && window.game2048Exhausted()) return;
   this.storageManager.clearGameState();
   this.moveHistory = [];
   this.actuator.continueGame(); // Clear the game won/lost message
@@ -122,7 +123,7 @@ GameManager.prototype.actuate = function () {
   });
 
   if (this.over && !this.won) {
-    if (!this.failureReported && window.parent !== window) {
+    if (!this.failureReported && window.parent !== window && !(typeof window.game2048Exhausted === "function" && window.game2048Exhausted())) {
       this.failureReported = true;
       window.parent.postMessage({ type: "game-2048-failed", moves: this.moveHistory.slice() }, window.location.origin);
     }

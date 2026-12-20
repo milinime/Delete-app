@@ -7,7 +7,7 @@ const express = require('express');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
 const { createDb } = require('./lib/supabase_db');
-const { refreshDeployQuota, consumeDeployQuota, guessFeedback, cluesFor, has2048Moves } = require('./lib/pure');
+const { refreshDeployQuota, consumeDeployQuota, guessFeedback, cluesFor, validate2048Loss, validate2048Win } = require('./lib/pure');
 const bcrypt = require('bcryptjs');
 const { isCleanText } = require('./moderation');
 
@@ -145,6 +145,7 @@ app.get('/api/health', async (req, res) => {
             ['user_stats', 'user_id,score,ultimatums_posed,defusal_cleared,defusal_failed,dst_remaining,dst_cooldown_until,deploy_remaining,deploy_cooldown_until,deploy_refill_version'],
             ['tasks', 'id,host_user_id,host_token,user_token,title,filename,game_type,game_attempts,game_attempts_remaining,game_seed,game_secret,duration_seconds,expires_at,status,storage_path,encrypted_path,encryption_key,resolved_remaining_ms,resolution_score,resolution_expires_at,resolution_reason,file_available,created_at,defused_at,defused_by_user_id,defused_by_username,downloaded_at,downloaded_by_user_id,downloaded_by_username,download_count'],
             ['task_recipients', 'task_id,user_id,created_at'],
+            ['verification_codes', 'email,code,method,expires_at,last_sent_at,attempts,verified,verified_at'],
         ];
         for (const [table, columns] of checks) {
             const { error } = await supabase.from(table).select(columns).limit(0);
@@ -554,6 +555,7 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
                     last_sent_at: Date.now(),
                     attempts: 0,
                     verified: false,
+                    verified_at: null,
                 },
             },
             { upsert: true }
@@ -561,6 +563,7 @@ app.post('/api/auth/request-code', rateLimit('auth-code', 5, 15 * 60 * 1000), as
 
         return json(res, 200, {
             email,
+            cooldownSeconds: 60,
             message: sentViaSupabase
                 ? 'Verification code dispatched to your mailbox.'
                 : 'Verification code generated for local development.',
@@ -596,7 +599,11 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
         await db.collection('verification_codes').updateOne({ email }, { $inc: { attempts: 1 } });
 
         let verified = false;
-        if (supabase && record.method === 'supabase') {
+        // Non-production builds also keep a local code so the flow can be
+        // exercised without a mail provider.
+        if (process.env.NODE_ENV !== 'production' && record.code && record.code === code) {
+            verified = true;
+        } else if (supabase && record.method === 'supabase') {
             const { error } = await supabase.auth.verifyOtp({
                 email,
                 token: code,
@@ -684,16 +691,33 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
             return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
         }
 
+        // Email verification is required: registration only accepts an address
+        // that has a live, verified code record (see /api/auth/verify-code).
+        const email = String(req.body.email || '').trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 100) {
+            return json(res, 400, { error: 'Enter a valid email address and verify it before creating an account.' });
+        }
+        if (DISPOSABLE_EMAIL_DOMAINS.has(email.split('@')[1])) {
+            return json(res, 400, { error: 'Temporary or disposable email addresses are not permitted.' });
+        }
+        const verification = await db.collection('verification_codes').findOne({ email });
+        const emailVerified = Boolean(
+            verification
+            && (verification.verified === true || verification.verified === 'true')
+            && verification.verified_at
+            && Date.now() - Number(verification.verified_at) <= 30 * 60 * 1000
+        );
+        if (!emailVerified) {
+            return json(res, 400, { error: 'Verify your email address with the code we sent before creating an account.' });
+        }
+
         const existing = await db.collection('users').findOne({
             username: { $regex: new RegExp(`^${username}$`, 'i') }
         });
         if (existing) return json(res, 409, { error: 'That username is already taken. Please choose another.' });
 
-        let email = req.body.email ? String(req.body.email).trim().toLowerCase() : `${username.toLowerCase()}@savethefile.local`;
         const existingEmail = await db.collection('users').findOne({ email });
-        if (existingEmail) {
-            email = `${username.toLowerCase()}_${Date.now()}@savethefile.local`;
-        }
+        if (existingEmail) return json(res, 409, { error: 'An account with that email address already exists.' });
 
         const newId = await getNextId('users');
         const newUser = {
@@ -705,6 +729,7 @@ app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), a
             created_at: Date.now(),
         };
         await db.collection('users').insertOne(newUser);
+        await db.collection('verification_codes').deleteOne({ email }).catch(() => {});
         const sessionToken = token();
         await db.collection('sessions').insertOne({
             token: sessionToken,
@@ -1170,46 +1195,6 @@ app.get('/api/user/tasks/:token/game/config', async (req, res) => {
     } catch (error) { return json(res, 500, { error: 'The game configuration could not be loaded.' }); }
 });
 
-function replay2048(seed, moves) {
-    let state = 0;
-    for (const character of String(seed)) state = Math.imul(state ^ character.charCodeAt(0), 16777619) | 0;
-    const random = () => {
-        state = (state + 0x6d2b79f5) | 0;
-        let value = Math.imul(state ^ (state >>> 15), 1 | state);
-        value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
-        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
-    };
-    const board = Array.from({ length: 4 }, () => Array(4).fill(0));
-    const addTile = () => {
-        const cells = [];
-        for (let x = 0; x < 4; x += 1) for (let y = 0; y < 4; y += 1) if (!board[x][y]) cells.push([x, y]);
-        if (!cells.length) return;
-        const cell = cells[Math.floor(random() * cells.length)];
-        board[cell[0]][cell[1]] = random() < 0.9 ? 2 : 4;
-    };
-    addTile();
-    addTile();
-    for (const direction of moves) {
-        const before = JSON.stringify(board);
-        for (let line = 0; line < 4; line += 1) {
-            const coordinates = direction === 0 ? [0, 1, 2, 3].map((y) => [line, y])
-                : direction === 1 ? [3, 2, 1, 0].map((x) => [x, line])
-                    : direction === 2 ? [3, 2, 1, 0].map((y) => [line, y])
-                        : [0, 1, 2, 3].map((x) => [x, line]);
-            const values = coordinates.map(([x, y]) => board[x][y]).filter(Boolean);
-            const merged = [];
-            for (let index = 0; index < values.length; index += 1) {
-                if (values[index] === values[index + 1]) { merged.push(values[index] * 2); index += 1; } else merged.push(values[index]);
-            }
-            while (merged.length < 4) merged.push(0);
-            coordinates.forEach(([x, y], index) => { board[x][y] = merged[index]; });
-        }
-        if (JSON.stringify(board) !== before) addTile();
-    }
-    const won = board.some((column) => column.includes(2048));
-    return { board, won, lost: !won && !has2048Moves(board) };
-}
-
 app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 120, 60 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
@@ -1221,12 +1206,10 @@ app.post('/api/user/tasks/:token/game/2048/fail', rateLimit('game-2048-fail', 12
         if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
         const remaining = Math.max(0, Number(task.game_attempts_remaining ?? task.game_attempts ?? 1));
         if (remaining <= 0) return json(res, 409, { error: 'No retries remain.' });
-        const moves = req.body?.moves;
-        if (!task.game_seed || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
-            return json(res, 400, { error: 'The failed board proof is invalid.' });
-        }
-        const replay = replay2048(task.game_seed, moves);
-        if (!replay.lost) return json(res, 400, { error: 'The submitted board is not a verified game loss.' });
+        // A retry is only consumed when the server replays the submitted move
+        // history and confirms it ends on a full board with no legal moves.
+        const loss = validate2048Loss(task.game_seed, req.body?.moves);
+        if (!loss.ok) return json(res, 400, { error: loss.error });
         const nextRemaining = remaining - 1;
         if (nextRemaining > 0) {
             const updated = await db.collection('tasks').updateOne({ id: task.id, status: 'active', game_attempts_remaining: remaining }, { $set: { game_attempts_remaining: nextRemaining } });
@@ -1257,13 +1240,9 @@ app.post('/api/user/tasks/:token/game/2048/complete', rateLimit('game-2048-compl
         if (!task || task.game_type !== '2048') return json(res, 404, { error: 'This game is unavailable.' });
         if (task.host_user_id === user.id) return json(res, 403, { error: "You can't defuse your own file" });
         if (task.status !== 'active') return json(res, 409, { error: 'This challenge is no longer active.' });
-        const proof = req.body?.proof;
-        const moves = proof?.moves;
-        if (!task.game_seed || !Array.isArray(moves) || moves.length < 1 || moves.length > 10000 || !moves.every((move) => Number.isInteger(move) && move >= 0 && move <= 3)) {
-            return json(res, 400, { error: 'The completed board proof is invalid.' });
-        }
-        const replay = replay2048(task.game_seed, moves);
-        if (!replay.won) return json(res, 400, { error: 'The completed board proof does not reach 2048.' });
+        const win = validate2048Win(task.game_seed, req.body?.proof?.moves);
+        if (!win.ok) return json(res, 400, { error: win.error });
+        const moves = win.moves;
         const resolvedAt = Date.now();
         const remaining = Math.max(0, task.expires_at - resolvedAt);
         const updated = await db.collection('tasks').updateOne(
