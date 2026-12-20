@@ -846,6 +846,11 @@ app.post('/api/host/tasks', rateLimit('task-upload', 10, 60 * 60 * 1000), upload
         && gameDigitCount <= 8
         && gameDigits.length === gameDigitCount
         && gameDigits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
+    const isGameMode = ['game', '2048'].includes(conditionMode);
+    const validAttempts = conditionMode === '2048'
+        && Number.isSafeInteger(gameAttempts)
+        && gameAttempts >= 1
+        && gameAttempts <= 1000;
     if (!title || !Number.isSafeInteger(durationSeconds) || durationSeconds < 60 || durationSeconds > 7 * 24 * 60 * 60 || !['game', '2048', 'custom'].includes(conditionMode) || (conditionMode === 'custom' && !customCondition) || (isGameMode && !gameHint) || (conditionMode === 'game' && !validGame) || (conditionMode === '2048' && !validAttempts)) {
         fs.rmSync(req.file.path, { force: true });
         return json(res, 400, { error: 'Choose a title, valid countdown, and task condition.' });

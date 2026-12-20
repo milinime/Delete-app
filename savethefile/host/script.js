@@ -180,6 +180,7 @@ document.querySelectorAll('input[name="conditionMode"]').forEach((input) => inpu
     document.querySelectorAll('.choice').forEach((choice) => choice.classList.toggle('selected', choice.querySelector('input').checked));
     gameCodeSettings.hidden = input.value !== 'game' || !input.checked;
 }));
+document.querySelector('input[name="conditionMode"]:checked')?.dispatchEvent(new Event('change', { bubbles: true }));
 gameAttemptsInput.disabled = true;
 gameAttemptsInput.required = false;
 gameAttemptsField.hidden = true;
