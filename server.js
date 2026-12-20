@@ -677,11 +677,6 @@ function loginIntervalCheck(req, res, next) {
 app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        const code = String(req.body.code || req.body.verificationCode || "").trim();
-        if (code !== "000000") {
-            return json(res, 400, { error: "Enter 000000 to create a demo account." });
-        }
-
         const totalUsers = await db.collection("users").countDocuments();
         if (totalUsers >= 1000) {
             return json(res, 403, { error: "Server registration limit reached (maximum 1000 accounts)." });
