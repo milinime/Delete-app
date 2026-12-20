@@ -72,6 +72,17 @@ function renderTask(nextTask) {
     task = nextTask;
     updateCountdown();
     document.getElementById('live-condition').textContent = task.condition;
+    let seenStatus = document.getElementById('live-seen-status');
+    if (!seenStatus) {
+        seenStatus = document.createElement('p');
+        seenStatus.id = 'live-seen-status';
+        seenStatus.className = 'seen-status';
+        document.querySelector('.live-card')?.after(seenStatus);
+    }
+    seenStatus.classList.toggle('seen', Boolean(task.hasBeenSeen));
+    seenStatus.textContent = task.hasBeenSeen
+        ? `✅ Seen by: ${task.seenByUsername || 'User'}`
+        : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
     let retryRow = document.getElementById('live-retries-row');
     if (!retryRow) {
         retryRow = document.createElement('div');
@@ -94,6 +105,8 @@ function renderTask(nextTask) {
     document.getElementById('solution').textContent = task.gameSolution ? task.gameSolution.split('').join(' ') : '';
     if (task.status === 'defused') {
         document.getElementById('host-status').textContent = t('The file was defused by the recipient.');
+    } else if (task.status === 'expired' && task.resolutionReason === 'unseen_expired') {
+        document.getElementById('host-status').textContent = t('No recipient saw this ultimatum. You lost 5 points.');
     } else if (task.status === 'expired' && task.resolutionReason === 'game_attempts_exhausted') {
         document.getElementById('host-status').textContent = t('All retries were exhausted. The file was erased.');
     } else if (task.status === 'expired') {

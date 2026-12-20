@@ -92,6 +92,7 @@ function createTaskCard(task) {
 function render() { const tasks = currentTasks(); updateCounts(); document.getElementById('view-label').textContent = t(currentView === 'awaiting' ? 'awaiting files' : 'deployed files'); document.getElementById('page-title').textContent = t(currentView === 'awaiting' ? 'Keep an eye on the clock.' : 'Everything you set in motion.'); taskList.replaceChildren(...tasks.map(createTaskCard)); emptyState.hidden = tasks.length > 0; taskList.hidden = tasks.length === 0; }
 function tickClocks() { taskList.querySelectorAll('[data-expires-at]').forEach((clock) => { clock.textContent = formatTime(Number(clock.dataset.expiresAt) - Date.now()); }); }
 function openTaskDetails(task) {
+    document.getElementById('task-modal').dataset.taskId = String(task.id);
     document.getElementById('modal-title').textContent = task.title;
     document.getElementById('modal-file').textContent = task.filename;
     document.getElementById('modal-status').textContent = task.status;
@@ -118,6 +119,19 @@ function openTaskDetails(task) {
     if (task.gameType === '2048') {
         document.getElementById('modal-retries').textContent = String(task.gameAttemptsRemaining);
     }
+
+    let seenRow = document.getElementById('modal-seen-row');
+    if (!seenRow) {
+        seenRow = document.createElement('span');
+        seenRow.id = 'modal-seen-row';
+        seenRow.setAttribute('role', 'status');
+        document.querySelector('.modal-details')?.appendChild(seenRow);
+    }
+    seenRow.hidden = currentView !== 'hosted' || !task.hostToken;
+    seenRow.className = task.hasBeenSeen ? 'seen-status seen' : 'seen-status';
+    seenRow.textContent = task.hasBeenSeen
+        ? `✅ Seen by: ${task.seenByUsername || 'User'}`
+        : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
 
     // Complete absolute HTTPS share URL
     const fullShareUrl = toAbsoluteShareUrl(task.userUrl);
@@ -217,6 +231,19 @@ async function loadDashboard() {
     const nextData = await response.json();
     const shouldRender = !dashboardData || taskSignature(dashboardData[currentView] || []) !== taskSignature(nextData[currentView] || []);
     dashboardData = nextData;
+    const taskModal = document.getElementById('task-modal');
+    if (!taskModal.hidden && taskModal.dataset.taskId) {
+        const modalTask = [...nextData.hosted, ...nextData.awaiting].find((item) => String(item.id) === taskModal.dataset.taskId);
+        if (modalTask) {
+            const seenRow = document.getElementById('modal-seen-row');
+            if (seenRow) {
+                seenRow.className = modalTask.hasBeenSeen ? 'seen-status seen' : 'seen-status';
+                seenRow.textContent = modalTask.hasBeenSeen
+                    ? `✅ Seen by: ${modalTask.seenByUsername || 'User'}`
+                    : '⚠ Warning: Your file has not been seen yet. Ensure your task is seen at least once or you will lose 5 points.';
+            }
+        }
+    }
     dashboard.hidden = false;
     document.getElementById('username').textContent = dashboardData.user.username;
     document.getElementById('score').textContent = dashboardData.stats.score;

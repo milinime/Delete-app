@@ -284,6 +284,8 @@ function publicTask(task, baseUrl, includeHostToken = false, includeCondition = 
     }
     if (includeHostToken) {
         result.hostToken = hostToken;
+        result.hasBeenSeen = Boolean(task.seen_by_username);
+        result.seenByUsername = task.seen_by_username || null;
         result.gameSolution = task.game_secret || task.gameSecret || null;
         if (isDefused && fileAvailable) {
             result.hostDownloadUrl = `${baseUrl}/api/host/tasks/${hostToken}/download`;
@@ -300,20 +302,20 @@ async function expireTasks() {
         await removeFileFromStorage(task.storage_path || task.encrypted_path || `${task.host_token}.bin`);
     }
     for (const task of expired) {
+        const recipient = await db.task_recipients.findByTask(task.id);
+        const hostScore = recipient ? 20 : -5;
         const { modifiedCount } = await db.tasks.update(task.id, {
             status: 'expired',
             resolution_expires_at: now + 24 * 60 * 60 * 1000,
-            resolution_score: 20,
+            resolution_score: hostScore,
+            resolution_reason: recipient ? null : 'unseen_expired',
             file_available: false,
             encrypted_path: '',
         }, { status: 'active' });
         if (!modifiedCount) continue;
-        await db.user_stats.inc(task.host_user_id, { score: 20, ultimatums_posed: 1 });
-        const recipient = await db.task_recipients.findByTask(task.id);
-        if (recipient) {
-            await db.user_stats.inc(recipient.user_id, { defusal_failed: 1, score: -10 });
-        }
-        logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id });
+        await db.user_stats.inc(task.host_user_id, { score: hostScore, ultimatums_posed: 1 });
+        if (recipient) await db.user_stats.inc(recipient.user_id, { defusal_failed: 1, score: -10 });
+        logEvent('ULTIMATUM_EXPIRED', { taskId: task.id, hostUserId: task.host_user_id, seen: Boolean(recipient), hostScore });
     }
 }
 
@@ -442,6 +444,13 @@ async function taskByToken(tokenValue, column) {
 
     const host = await db.collection('users').findOne({ id: task.host_user_id });
     task.host_username = host ? host.username : null;
+    const firstViewer = await db.collection('task_recipients').findByTask(task.id);
+    if (firstViewer && firstViewer.user_id !== task.host_user_id) {
+        const viewer = await db.collection('users').findOne({ id: firstViewer.user_id });
+        task.seen_by_username = viewer ? viewer.username : null;
+    } else {
+        task.seen_by_username = null;
+    }
     if (task.defused_by_user_id) {
         const defuser = await db.collection('users').findOne({ id: task.defused_by_user_id });
         task.defused_by_username = defuser ? defuser.username : null;
@@ -738,6 +747,11 @@ app.get('/api/dashboard', requireUser(async (req, res) => {
     const hosted = await db.collection('tasks').find({ host_user_id: req.user.id }).sort({ created_at: -1 }).toArray();
     for (const t of hosted) {
         t.host_username = req.user.username;
+        const firstViewer = await db.collection('task_recipients').findByTask(t.id);
+        if (firstViewer && firstViewer.user_id !== req.user.id) {
+            const viewer = await db.collection('users').findOne({ id: firstViewer.user_id });
+            t.seen_by_username = viewer ? viewer.username : null;
+        }
         if (t.defused_by_user_id) {
             const defuser = await db.collection('users').findOne({ id: t.defused_by_user_id });
             t.defused_by_username = defuser ? defuser.username : null;
@@ -961,7 +975,7 @@ app.get('/api/user/tasks/:token', async (req, res) => {
         const task = await taskByToken(req.params.token, 'user_token');
         if (!task) return json(res, 404, { error: 'This task link is invalid.' });
         const user = await sessionUser(req);
-        if (user && user.id !== task.host_user_id) {
+        if (user && user.id !== task.host_user_id && task.status === 'active' && task.expires_at > Date.now()) {
             await db.collection('task_recipients').updateOne(
                 { task_id: task.id, user_id: user.id },
                 { $set: { task_id: task.id, user_id: user.id } },
