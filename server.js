@@ -138,8 +138,24 @@ setInterval(() => {
 app.get('/api/health', async (req, res) => {
     try {
         await dbReady;
-        return json(res, 200, { status: 'ok', time: Date.now() });
+        const checks = [
+            ['users', 'id,username,email,password_hash,pfp_data,created_at'],
+            ['counters', 'id,seq'],
+            ['sessions', 'token,user_id,expires_at'],
+            ['user_stats', 'user_id,score,ultimatums_posed,defusal_cleared,defusal_failed,dst_remaining,dst_cooldown_until,deploy_remaining,deploy_cooldown_until,deploy_refill_version'],
+            ['tasks', 'id,host_user_id,host_token,user_token,title,filename,game_type,game_attempts,game_attempts_remaining,game_seed,game_secret,duration_seconds,expires_at,status,storage_path,encrypted_path,encryption_key,resolved_remaining_ms,resolution_score,resolution_expires_at,resolution_reason,file_available,created_at,defused_at,defused_by_user_id,defused_by_username,downloaded_at,downloaded_by_user_id,downloaded_by_username,download_count'],
+            ['task_recipients', 'task_id,user_id,created_at'],
+        ];
+        for (const [table, columns] of checks) {
+            const { error } = await supabase.from(table).select(columns).limit(0);
+            if (error) {
+                logEvent('DATABASE_SCHEMA_CHECK_FAILED', { table, error: error.message });
+                return json(res, 503, { status: 'schema_error', table });
+            }
+        }
+        return json(res, 200, { status: 'ok', database: 'ready', time: Date.now() });
     } catch (error) {
+        logEvent('DATABASE_HEALTH_CHECK_FAILED', { error: error?.message });
         return json(res, 503, { status: 'unavailable', error: 'Database is not ready.' });
     }
 });
