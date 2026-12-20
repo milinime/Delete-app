@@ -378,7 +378,7 @@
         'The challenge was aborted. The file has been removed from the server.': 'Le défi a été interrompu. Le fichier a été retiré du serveur.',
         'Aborted': 'Interrompu',
         // Auth page
-        'Verify your email address to create an account. Server capacity is capped at 1000 accounts.': 'Vérifiez votre adresse e-mail pour créer un compte. La capacité du serveur est limitée à 1000 comptes.',
+        'Verify your email address to create an account. Server capacity is capped at 1000 accounts. (Currently in test mode : Any 6 digits code works for authentication make sure the email adress even if fake end with @fakedomain.com. Enhanced security measures coming in further updates).': 'Vérifiez votre adresse e-mail pour créer un compte. La capacité du serveur est limitée à 1000 comptes.',
         'Resend code in': 'Renvoyer le code dans',
         'Resend code': 'Renvoyer le code',
         'Use a different email address': 'Utiliser une autre adresse e-mail',
@@ -611,7 +611,7 @@
         'The challenge was aborted. The file has been removed from the server.': 'Die Herausforderung wurde abgebrochen. Die Datei wurde vom Server entfernt.',
         'Aborted': 'Abgebrochen',
         // Auth page
-        'Verify your email address to create an account. Server capacity is capped at 1000 accounts.': 'Bestätige deine E-Mail-Adresse, um ein Konto zu erstellen. Die Serverkapazität ist auf 1000 Konten begrenzt.',
+        'Verify your email address to create an account. Server capacity is capped at 1000 accounts. (Currently in test mode : Any 6 digits code works for authentication make sure the email adress even if fake end with @fakedomain.com. Enhanced security measures coming in further updates).': 'Bestätige deine E-Mail-Adresse, um ein Konto zu erstellen. Die Serverkapazität ist auf 1000 Konten begrenzt.',
         'Resend code in': 'Code erneut senden in',
         'Resend code': 'Code erneut senden',
         'Use a different email address': 'Andere E-Mail-Adresse verwenden',
