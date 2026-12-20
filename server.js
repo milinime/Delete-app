@@ -677,58 +677,49 @@ function loginIntervalCheck(req, res, next) {
 app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        const totalUsers = await db.collection('users').countDocuments();
+        const code = String(req.body.code || req.body.verificationCode || "").trim();
+        if (code !== "000000") {
+            return json(res, 400, { error: "Enter 000000 to create a demo account." });
+        }
+
+        const totalUsers = await db.collection("users").countDocuments();
         if (totalUsers >= 1000) {
-            return json(res, 403, { error: 'Server registration limit reached (maximum 1000 accounts).' });
+            return json(res, 403, { error: "Server registration limit reached (maximum 1000 accounts)." });
         }
 
-        const demoCode = String(req.body.code || req.body.verificationCode || '').trim();
-        if (demoCode !== '000000') {
-            return json(res, 400, { error: 'Enter 000000 to create a demo account.' });
-        }
+        const rawUsername = String(req.body.username || "").trim().replace(/\W+/g, "_").slice(0, 24);
+        const username = rawUsername.length >= 3 ? rawUsername : ("demo_" + crypto.randomBytes(3).toString("hex"));
+        const email = (String(req.body.email || "").trim().toLowerCase() || (username.toLowerCase() + "@demo.local")).slice(0, 100);
+        const password = String(req.body.password || "") || crypto.randomBytes(12).toString("hex");
 
-        const rawUsername = String(req.body.username || '').trim() || ('demo_' + crypto.randomBytes(3).toString('hex'));
-        const username = rawUsername.replace(/[^\w]/g, '_').slice(0, 24) || ('demo_' + crypto.randomBytes(3).toString('hex'));
-        const password = String(req.body.password || '') || crypto.randomBytes(12).toString('hex');
-        const email = (String(req.body.email || '').trim().toLowerCase()) || (username.toLowerCase() + '@demo.local');
-
-        const pfpData = req.body.pfpData ? String(req.body.pfpData) : null;
-        if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) {
-            return json(res, 400, { error: 'Profile image is invalid or too large.' });
-        }
-
-        const existing = await db.collection('users').findOne({
-            username: { $regex: new RegExp(`^${username}$`, 'i') }
+        const existing = await db.collection("users").findOne({
+            username: { $regex: new RegExp("^" + username + "$", "i") }
         });
-        if (existing) return json(res, 409, { error: 'That username is already taken. Please choose another.' });
+        if (existing) return json(res, 409, { error: "That username is already taken. Please choose another." });
 
-        const existingEmail = await db.collection('users').findOne({ email });
-        if (existingEmail) return json(res, 409, { error: 'An account with that email address already exists.' });
-
-        const newId = await getNextId('users');
+        const newId = await getNextId("users");
         const newUser = {
             id: newId,
             email,
             username,
             password_hash: await bcrypt.hash(password, 10),
-            pfp_data: pfpData,
+            pfp_data: null,
             created_at: Date.now(),
         };
-        await db.collection('users').insertOne(newUser);
-        await db.collection('verification_codes').deleteOne({ email }).catch(() => {});
+        await db.collection("users").insertOne(newUser);
         const sessionToken = token();
-        await db.collection('sessions').insertOne({
+        await db.collection("sessions").insertOne({
             token: sessionToken,
             user_id: newId,
             expires_at: Date.now() + 7 * 24 * 60 * 60 * 1000,
         });
         setSession(res, sessionToken);
-        logEvent('USER_REGISTERED', { id: newId, username });
+        logEvent("USER_REGISTERED", { id: newId, username });
         return json(res, 201, { user: userProfile(newUser) });
     } catch (error) {
-        console.error('register error:', error);
-        logEvent('AUTH_REGISTER_ERROR', { error: error.message });
-        return json(res, 500, { error: 'Could not create the account.' });
+        console.error("register error:", error);
+        logEvent("AUTH_REGISTER_ERROR", { error: error.message });
+        return json(res, 500, { error: "Could not create the account." });
     }
 });
 
