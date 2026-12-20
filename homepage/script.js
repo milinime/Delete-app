@@ -142,6 +142,24 @@ function openTaskDetails(task) {
 
     const removeFileBtn = document.getElementById('modal-remove-file-btn');
     const abortBtn = document.getElementById('modal-abort-btn');
+    const defuseTextBtn = document.getElementById('modal-defuse-text-btn');
+
+    if (defuseTextBtn) {
+        defuseTextBtn.hidden = !(currentView === 'hosted' && task.status === 'active' && !task.gameType && task.hostToken);
+        defuseTextBtn.onclick = async () => {
+            if (!confirm('Defuse this text condition and unlock the file for the recipient?')) return;
+            defuseTextBtn.disabled = true;
+            const response = await fetch(`/api/host/tasks/${encodeURIComponent(task.hostToken)}/defuse`, { method: 'POST' });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                defuseTextBtn.disabled = false;
+                alert(result.error || 'The file could not be defused.');
+                return;
+            }
+            closeTaskDetails();
+            await loadDashboard();
+        };
+    }
 
     if (removeFileBtn) {
         const isHostedDefused = currentView === 'hosted' && task.status === 'defused' && task.hostToken;

@@ -935,7 +935,39 @@ app.get('/api/host/tasks/:token', requireUser(async (req, res) => {
 }));
 
 app.post('/api/host/tasks/:token/defuse', requireUser(async (req, res) => {
-    return json(res, 403, { error: "Hosts can't defuse their own files. The recipient must complete the challenge." });
+    const task = await taskByToken(req.params.token, 'host_token');
+    if (!task || task.host_user_id !== req.user.id) return json(res, 404, { error: 'Task not found.' });
+    if (task.game_type) return json(res, 403, { error: 'Game tasks are defused by winning the game.' });
+    if (task.status !== 'active') return json(res, 409, { error: 'Only active text-condition tasks can be defused by the host.' });
+
+    const resolvedAt = Date.now();
+    const remaining = Math.max(0, task.expires_at - resolvedAt);
+    const updated = await db.collection('tasks').updateOne(
+        { id: task.id, status: 'active' },
+        {
+            $set: {
+                status: 'defused',
+                defused_at: resolvedAt,
+                resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
+                resolved_remaining_ms: remaining,
+                defused_by_user_id: req.user.id,
+                defused_by_username: req.user.username,
+                resolution_score: 0,
+            },
+        }
+    );
+    if (!updated.modifiedCount) return json(res, 409, { error: 'This challenge was already resolved.' });
+    logEvent('HOST_DEFUSED_TEXT_TASK', { taskId: task.id, hostUserId: req.user.id });
+    return json(res, 200, publicTask({
+        ...task,
+        status: 'defused',
+        defused_at: resolvedAt,
+        resolution_expires_at: resolvedAt + 24 * 60 * 60 * 1000,
+        resolved_remaining_ms: remaining,
+        defused_by_user_id: req.user.id,
+        defused_by_username: req.user.username,
+        resolution_score: 0,
+    }, requestBaseUrl(req), true));
 }));
 
 app.post('/api/host/tasks/:token/abort', requireUser(async (req, res) => {
@@ -1030,6 +1062,7 @@ app.post('/api/user/tasks/:token/defuse', async (req, res) => {
             logEvent('BLOCKED_SELF_DEFUSE', { userId: user.id, taskId: task.id });
             return json(res, 403, { error: "You can't defuse your own file" });
         }
+        if (!task.game_type) return json(res, 403, { error: 'The host must defuse text-condition tasks.' });
         if (task.status === 'defused' && task.defused_by_user_id === user.id) {
             return json(res, 200, publicTask(task, requestBaseUrl(req)));
         }

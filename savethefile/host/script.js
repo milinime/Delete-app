@@ -13,7 +13,9 @@ let task = null;
 let pollTimer;
 
 function showStep(index) {
-    currentStep = index;
+        document.getElementById('host-status').textContent = task.defusedBy === task.hostUsername
+            ? t('You defused the text condition. The file is unlocked for the recipient.')
+            : t('The file was defused by the recipient.');
     steps.forEach((step, stepIndex) => step.classList.toggle('active', stepIndex === index));
     if (index === 3) {
         const mode = document.querySelector('input[name="conditionMode"]:checked').value;
@@ -115,6 +117,8 @@ function renderTask(nextTask) {
         document.getElementById('host-status').textContent = t('The deadline passed. The encrypted file has been erased.');
     }
     document.getElementById('abort').hidden = task.status !== 'active';
+    const defuseButton = document.getElementById('defuse');
+    if (defuseButton) defuseButton.hidden = Boolean(task.gameType) || task.status !== 'active';
 }
 
 function updateCountdown() {
@@ -332,6 +336,21 @@ document.getElementById('abort').addEventListener('click', async () => {
     const result = await response.json();
     if (response.ok) renderTask(result);
     else alert(result.error || t('The challenge could not be aborted.'));
+});
+document.getElementById('defuse')?.addEventListener('click', async () => {
+    if (!task || task.gameType || task.status !== 'active') return;
+    if (!confirm(t('Defuse this text-condition task and unlock the file for the recipient?'))) return;
+    const button = document.getElementById('defuse');
+    button.disabled = true;
+    try {
+        const response = await fetch(`/api/host/tasks/${encodeURIComponent(task.hostToken)}/defuse`, { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'The file could not be defused.');
+        renderTask(result);
+    } catch (requestError) {
+        alert(requestError.message);
+        button.disabled = false;
+    }
 });
 let gameSlotCount = 3;
 const gameCodeSettings = document.getElementById('game-code-settings');
