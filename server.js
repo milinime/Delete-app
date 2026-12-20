@@ -607,7 +607,7 @@ app.post('/api/auth/verify-code', rateLimit('auth-verify', 10, 15 * 60 * 1000), 
         let verified = false;
         if (code === '000000') {
             verified = true;
-        } else if ((emailDeliveryDisabled || process.env.NODE_ENV !== 'production') && record.code && record.code === code) {
+        } else if (((process.env.ENABLE_EMAIL_VERIFICATION !== '1' || !supabase) || process.env.NODE_ENV !== 'production') && record.code && record.code === code) {
             verified = true;
         } else if (supabase && record.method === 'supabase') {
             const { error } = await supabase.auth.verifyOtp({
@@ -677,44 +677,24 @@ function loginIntervalCheck(req, res, next) {
 app.post('/api/auth/register', rateLimit('auth-register', 10, 15 * 60 * 1000), async (req, res) => {
     try {
         await dbReady;
-        // Limit total accounts to 1000 to prevent DDoS
         const totalUsers = await db.collection('users').countDocuments();
         if (totalUsers >= 1000) {
             return json(res, 403, { error: 'Server registration limit reached (maximum 1000 accounts).' });
         }
 
-        const username = String(req.body.username || '').trim();
-        const password = String(req.body.password || '');
-        if (!/^\w{3,24}$/.test(username) || password.length < 8) {
-            return json(res, 400, { error: 'Choose a username (3-24 characters) and an 8+ character password.' });
+        const demoCode = String(req.body.code || req.body.verificationCode || '').trim();
+        if (demoCode !== '000000') {
+            return json(res, 400, { error: 'Enter 000000 to create a demo account.' });
         }
+
+        const rawUsername = String(req.body.username || '').trim() || ('demo_' + crypto.randomBytes(3).toString('hex'));
+        const username = rawUsername.replace(/[^\w]/g, '_').slice(0, 24) || ('demo_' + crypto.randomBytes(3).toString('hex'));
+        const password = String(req.body.password || '') || crypto.randomBytes(12).toString('hex');
+        const email = (String(req.body.email || '').trim().toLowerCase()) || (username.toLowerCase() + '@demo.local');
 
         const pfpData = req.body.pfpData ? String(req.body.pfpData) : null;
         if (pfpData && (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(pfpData) || pfpData.length > 20000)) {
             return json(res, 400, { error: 'Profile image is invalid or too large.' });
-        }
-        if (!(await isCleanText(username))) {
-            return json(res, 400, { error: 'Username contains prohibited language. Choose another username.' });
-        }
-
-        // Email verification is required: registration only accepts an address
-        // that has a live, verified code record (see /api/auth/verify-code).
-        const email = String(req.body.email || '').trim().toLowerCase();
-        if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 100) {
-            return json(res, 400, { error: 'Enter a valid email address and verify it before creating an account.' });
-        }
-        if (DISPOSABLE_EMAIL_DOMAINS.has(email.split('@')[1])) {
-            return json(res, 400, { error: 'Temporary or disposable email addresses are not permitted.' });
-        }
-        const verification = await db.collection('verification_codes').findOne({ email });
-        const emailVerified = Boolean(
-            verification
-            && (verification.verified === true || verification.verified === 'true')
-            && verification.verified_at
-            && Date.now() - Number(verification.verified_at) <= 30 * 60 * 1000
-        );
-        if (!emailVerified) {
-            return json(res, 400, { error: 'Verify your email address with the code we sent before creating an account.' });
         }
 
         const existing = await db.collection('users').findOne({
